@@ -6,6 +6,7 @@ version = "1.0.2"
 # Floor so local builds pass vpt validate; pass an increasing --build-number for every Appstore upload.
 build-number = 3
 id = "com.vegastremio.app"
+icon = "@image/app_icon.png"
 
 [os.version]
 min = "2.0"
