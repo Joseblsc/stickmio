@@ -1,14 +1,21 @@
-import React, {useState} from 'react';
+import React, {useCallback, useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MetaPreview} from '../types/stremio';
 import {PlayTriangleIcon} from './StremioIcons';
 
+export const POSTER_CARD_WIDTH = s(180);
+export const POSTER_CARD_HEIGHT = s(266);
+export const POSTER_CARD_GAP = s(20);
+export const POSTER_CARD_STRIDE = POSTER_CARD_WIDTH + POSTER_CARD_GAP;
+
 interface PosterCardProps {
   item: MetaPreview;
-  onPress: () => void;
+  onPress?: () => void;
+  onPressItem?: (item: MetaPreview) => void;
   onFocus?: () => void;
+  onFocusItem?: (item: MetaPreview) => void;
   hasTVPreferredFocus?: boolean;
   progressRatio?: number;
   badgeText?: string;
@@ -16,19 +23,37 @@ interface PosterCardProps {
   height?: number;
 }
 
-export const PosterCard: React.FC<PosterCardProps> = ({
+const PosterCardComponent: React.FC<PosterCardProps> = ({
   item,
   onPress,
+  onPressItem,
   onFocus,
+  onFocusItem,
   hasTVPreferredFocus = false,
   progressRatio,
   badgeText,
-  width = s(186),
-  height = s(278),
+  width = POSTER_CARD_WIDTH,
+  height = POSTER_CARD_HEIGHT,
 }) => {
   const {t} = useI18n();
   const [focused, setFocused] = useState(false);
-  const isContinueWatching = typeof progressRatio === 'number' && progressRatio > 0;
+  const isContinueWatching =
+    typeof progressRatio === 'number' && progressRatio > 0;
+
+  const handlePress = useCallback(() => {
+    onPress?.();
+    onPressItem?.(item);
+  }, [item, onPress, onPressItem]);
+
+  const handleFocus = useCallback(() => {
+    setFocused(true);
+    onFocus?.();
+    onFocusItem?.(item);
+  }, [item, onFocus, onFocusItem]);
+
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+  }, []);
 
   return (
     <View style={[styles.wrapper, {width}]}>
@@ -37,12 +62,9 @@ export const PosterCard: React.FC<PosterCardProps> = ({
         aria-label={item.name}
         accessibilityHint={t('poster.openDetailsHint', {name: item.name})}
         hasTVPreferredFocus={hasTVPreferredFocus}
-        onPress={onPress}
-        onFocus={() => {
-          setFocused(true);
-          onFocus?.();
-        }}
-        onBlur={() => setFocused(false)}
+        onPress={handlePress}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         style={[
           styles.card,
           {width, height},
@@ -108,9 +130,11 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   );
 };
 
+export const PosterCard = React.memo(PosterCardComponent);
+
 const styles = StyleSheet.create({
   wrapper: {
-    marginRight: s(20),
+    marginRight: POSTER_CARD_GAP,
   },
   card: {
     borderRadius: s(10),
@@ -121,7 +145,7 @@ const styles = StyleSheet.create({
   },
   cardFocused: {
     borderColor: COLORS.focusBorder,
-    transform: [{scale: 1.07}],
+    transform: [{scale: 1.06}],
   },
   poster: {
     width: '100%',

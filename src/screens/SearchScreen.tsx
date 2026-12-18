@@ -1,7 +1,6 @@
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,9 +9,10 @@ import {
 } from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {DEFAULT_ADDONS, fetchCatalog} from '../api/addonClient';
+import {CatalogRow, CatalogRowItem} from '../components/CatalogRow';
 import {FocusableButton} from '../components/FocusableButton';
-import {PosterCard} from '../components/PosterCard';
 import {useApp} from '../context/AppContext';
+import {useAnchoredRowScroll} from '../hooks/useAnchoredRowScroll';
 import {TranslationKey} from '../i18n';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
@@ -31,6 +31,13 @@ const DISCOVER_GENRES: Array<{labelKey: TranslationKey; value: string}> = [
   {labelKey: 'genre.animation', value: 'Animation'},
 ];
 
+const MOVIES_ROW_KEY = 'search-movies';
+const SERIES_ROW_KEY = 'search-series';
+const SEARCH_TOP_INSET = s(14);
+const SEARCH_DEFAULT_VIEWPORT_HEIGHT = s(820);
+const SEARCH_ESTIMATED_ROW_HEIGHT = s(388);
+const SEARCH_MIN_BOTTOM_PADDING = s(420);
+
 export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
   const {enabledAddons} = useApp();
   const {t} = useI18n();
@@ -42,6 +49,21 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
   const [movieResults, setMovieResults] = useState<MetaPreview[]>([]);
   const [seriesResults, setSeriesResults] = useState<MetaPreview[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+
+  const {
+    scrollViewRef,
+    paddingBottom,
+    onViewportLayout,
+    registerRowLayout,
+    scrollToRow,
+    resetScroll,
+    clearActiveRow,
+  } = useAnchoredRowScroll({
+    topInset: SEARCH_TOP_INSET,
+    defaultViewportHeight: SEARCH_DEFAULT_VIEWPORT_HEIGHT,
+    estimatedRowHeight: SEARCH_ESTIMATED_ROW_HEIGHT,
+    minPaddingBottom: SEARCH_MIN_BOTTOM_PADDING,
+  });
 
   const searchableCatalogs = useMemo(() => {
     const list: Array<{addon: AddonDescriptor; type: string; id: string}> = [];
@@ -67,6 +89,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    resetScroll(false);
     setActiveGenre(null);
     setSearching(true);
     setHasSearched(true);
@@ -112,7 +135,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
         setSearching(false);
       }
     }
-  }, [query, searchableCatalogs]);
+  }, [query, resetScroll, searchableCatalogs]);
 
   const discoverByGenre = useCallback(
     async (genreValue: string) => {
@@ -120,6 +143,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      resetScroll(false);
       setActiveGenre(genreValue);
       setHasSearched(true);
       setSearching(true);
@@ -156,88 +180,135 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
         }
       }
     },
-    [enabledAddons],
+    [enabledAddons, resetScroll],
+  );
+
+  const movieRowItems = useMemo<CatalogRowItem[]>(
+    () =>
+      movieResults.map((preview) => ({
+        key: `sm-${preview.id}`,
+        preview,
+      })),
+    [movieResults],
+  );
+
+  const seriesRowItems = useMemo<CatalogRowItem[]>(
+    () =>
+      seriesResults.map((preview) => ({
+        key: `ss-${preview.id}`,
+        preview,
+      })),
+    [seriesResults],
+  );
+
+  const handleRowItemFocus = useCallback(
+    (rowKey: string) => {
+      scrollToRow(rowKey, true);
+    },
+    [scrollToRow],
+  );
+
+  const handleTopStripFocus = useCallback(() => {
+    if (clearActiveRow()) {
+      scrollViewRef.current?.scrollTo({y: 0, animated: true});
+    }
+  }, [clearActiveRow, scrollViewRef]);
+
+  const resultsContentStyle = useMemo(
+    () => [styles.resultsContent, {paddingBottom}],
+    [paddingBottom],
   );
 
   return (
     <View style={styles.root}>
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.heading}>{t('search.heading')}</Text>
-          <Text style={styles.subheading}>{t('search.subheading')}</Text>
+      <View style={styles.topStrip}>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.heading}>{t('search.heading')}</Text>
+            <Text style={styles.subheading}>{t('search.subheading')}</Text>
+          </View>
         </View>
+
+        <TVFocusGuideView autoFocus style={styles.searchBarRow}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('search.placeholder')}
+            placeholderTextColor={COLORS.textMuted}
+            aria-label={t('search.ariaLabel')}
+            accessibilityHint={t('search.hint')}
+            returnKeyType="search"
+            editable={true}
+            showSoftInputOnFocus={true}
+            onSubmitEditing={runSearch}
+            onFocus={() => {
+              setInputFocused(true);
+              handleTopStripFocus();
+            }}
+            onBlur={() => setInputFocused(false)}
+            style={[styles.input, inputFocused && styles.inputFocused]}
+          />
+          <FocusableButton
+            label={
+              searching && !activeGenre
+                ? t('search.searching')
+                : t('search.button')
+            }
+            variant="primary"
+            pill
+            hasTVPreferredFocus
+            disabled={searching}
+            onFocus={handleTopStripFocus}
+            onPress={runSearch}
+          />
+          <FocusableButton
+            label={t('search.clear')}
+            variant="ghost"
+            pill
+            onFocus={handleTopStripFocus}
+            onPress={() => {
+              abortRef.current?.abort();
+              resetScroll(false);
+              setQuery('');
+              setActiveGenre(null);
+              setHasSearched(false);
+              setSearching(false);
+              setMovieResults([]);
+              setSeriesResults([]);
+            }}
+          />
+        </TVFocusGuideView>
+
+        <TVFocusGuideView autoFocus style={styles.genresRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.genresScroll}>
+            {DISCOVER_GENRES.map((g) => {
+              const isSelected = activeGenre === g.value;
+              return (
+                <View key={g.value} style={styles.genreBtnWrap}>
+                  <FocusableButton
+                    label={t(g.labelKey)}
+                    compact
+                    pill
+                    active={isSelected}
+                    variant={isSelected ? 'primary' : 'ghost'}
+                    onFocus={handleTopStripFocus}
+                    onPress={() => discoverByGenre(g.value)}
+                  />
+                </View>
+              );
+            })}
+          </ScrollView>
+        </TVFocusGuideView>
       </View>
 
-      <TVFocusGuideView autoFocus style={styles.searchBarRow}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('search.placeholder')}
-          placeholderTextColor={COLORS.textMuted}
-          aria-label={t('search.ariaLabel')}
-          accessibilityHint={t('search.hint')}
-          returnKeyType="search"
-          editable={true}
-          showSoftInputOnFocus={true}
-          onSubmitEditing={runSearch}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => setInputFocused(false)}
-          style={[styles.input, inputFocused && styles.inputFocused]}
-        />
-        <FocusableButton
-          label={
-            searching && !activeGenre
-              ? t('search.searching')
-              : t('search.button')
-          }
-          variant="primary"
-          pill
-          hasTVPreferredFocus
-          disabled={searching}
-          onPress={runSearch}
-        />
-        <FocusableButton
-          label={t('search.clear')}
-          variant="ghost"
-          pill
-          onPress={() => {
-            abortRef.current?.abort();
-            setQuery('');
-            setActiveGenre(null);
-            setHasSearched(false);
-            setSearching(false);
-            setMovieResults([]);
-            setSeriesResults([]);
-          }}
-        />
-      </TVFocusGuideView>
-
-      <TVFocusGuideView autoFocus style={styles.genresRow}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.genresScroll}>
-          {DISCOVER_GENRES.map((g) => {
-            const isSelected = activeGenre === g.value;
-            return (
-              <View key={g.value} style={styles.genreBtnWrap}>
-                <FocusableButton
-                  label={t(g.labelKey)}
-                  compact
-                  pill
-                  active={isSelected}
-                  variant={isSelected ? 'primary' : 'ghost'}
-                  onPress={() => discoverByGenre(g.value)}
-                />
-              </View>
-            );
-          })}
-        </ScrollView>
-      </TVFocusGuideView>
-
       <ScrollView
+        ref={scrollViewRef}
+        onLayout={onViewportLayout}
         style={styles.resultsScroll}
-        contentContainerStyle={styles.resultsContent}
+        contentContainerStyle={resultsContentStyle}
         showsVerticalScrollIndicator={false}>
         {searching && movieResults.length === 0 && seriesResults.length === 0 ? (
           <View style={styles.centerBox}>
@@ -263,54 +334,28 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
           </View>
         ) : null}
 
-        {movieResults.length > 0 ? (
-          <View style={styles.rowSection}>
-            <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>{t('search.movies')}</Text>
-              <Text style={styles.rowCount}>{movieResults.length}</Text>
-            </View>
-            <TVFocusGuideView autoFocus>
-              <FlatList
-                horizontal
-                data={movieResults}
-                keyExtractor={(item) => `sm-${item.id}`}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={5}
-                updateCellsBatchingPeriod={50}
-                removeClippedSubviews={false}
-                renderItem={({item}) => (
-                  <PosterCard item={item} onPress={() => onOpenDetail(item)} />
-                )}
-              />
-            </TVFocusGuideView>
-          </View>
+        {movieRowItems.length > 0 ? (
+          <CatalogRow
+            rowKey={MOVIES_ROW_KEY}
+            title={t('search.movies')}
+            countBadge={movieRowItems.length}
+            items={movieRowItems}
+            onRowLayout={registerRowLayout}
+            onRowItemFocus={handleRowItemFocus}
+            onItemPress={onOpenDetail}
+          />
         ) : null}
 
-        {seriesResults.length > 0 ? (
-          <View style={styles.rowSection}>
-            <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>{t('search.series')}</Text>
-              <Text style={styles.rowCount}>{seriesResults.length}</Text>
-            </View>
-            <TVFocusGuideView autoFocus>
-              <FlatList
-                horizontal
-                data={seriesResults}
-                keyExtractor={(item) => `ss-${item.id}`}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={5}
-                updateCellsBatchingPeriod={50}
-                removeClippedSubviews={false}
-                renderItem={({item}) => (
-                  <PosterCard item={item} onPress={() => onOpenDetail(item)} />
-                )}
-              />
-            </TVFocusGuideView>
-          </View>
+        {seriesRowItems.length > 0 ? (
+          <CatalogRow
+            rowKey={SERIES_ROW_KEY}
+            title={t('search.series')}
+            countBadge={seriesRowItems.length}
+            items={seriesRowItems}
+            onRowLayout={registerRowLayout}
+            onRowItemFocus={handleRowItemFocus}
+            onItemPress={onOpenDetail}
+          />
         ) : null}
       </ScrollView>
     </View>
@@ -322,10 +367,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bg,
     paddingHorizontal: s(48),
-    paddingTop: s(34),
+    paddingTop: s(32),
+  },
+  topStrip: {
+    paddingBottom: s(14),
   },
   headerRow: {
-    marginBottom: s(18),
+    marginBottom: s(16),
   },
   heading: {
     color: COLORS.text,
@@ -341,7 +389,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(14),
-    marginBottom: s(16),
+    marginBottom: s(14),
   },
   input: {
     flex: 1,
@@ -359,9 +407,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceElevated,
   },
   genresRow: {
-    marginBottom: s(24),
+    marginBottom: s(4),
   },
   genresScroll: {
+    paddingVertical: s(4),
     paddingRight: s(16),
   },
   genreBtnWrap: {
@@ -371,30 +420,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resultsContent: {
-    paddingBottom: s(40),
-  },
-  rowSection: {
-    marginBottom: s(32),
-  },
-  rowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-    marginBottom: s(14),
-  },
-  rowTitle: {
-    color: COLORS.text,
-    fontSize: fs(25),
-    fontWeight: '700',
-  },
-  rowCount: {
-    color: COLORS.accentBright,
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: s(10),
-    paddingVertical: s(2),
-    borderRadius: s(999),
-    fontSize: fs(14),
-    fontWeight: '700',
+    paddingTop: SEARCH_TOP_INSET,
   },
   centerBox: {
     alignItems: 'center',

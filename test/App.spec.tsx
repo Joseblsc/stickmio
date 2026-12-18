@@ -15,6 +15,10 @@ import {
   msToSec,
 } from '../src/utils/continueWatching';
 import {LibraryItem, MetaDetail} from '../src/types/stremio';
+import {
+  computeRowScrollOffset,
+  computeScrollPaddingBottom,
+} from '../src/utils/rowScroll';
 
 const makeLibItem = (overrides: Partial<LibraryItem>): LibraryItem => ({
   _id: 'tt1234567',
@@ -202,5 +206,17 @@ Segunda línea`;
     expect(withServer.streams[0].isTorrentServer).toBe(true);
     expect(withServer.streams[0].resolution).toBe('1080p');
     expect(withServer.streams[0].sizeLabel).toBe('4.2 GB');
+  });
+
+  it('computes anchored vertical row scroll offsets and trailing padding', () => {
+    expect(computeRowScrollOffset(16, 16)).toBe(0);
+    expect(computeRowScrollOffset(10, 16)).toBe(0);
+    expect(computeRowScrollOffset(404, 16)).toBe(388);
+    expect(computeRowScrollOffset(792, 16)).toBe(776);
+    expect(computeRowScrollOffset(Number.NaN, 16)).toBe(0);
+
+    expect(computeScrollPaddingBottom(740, 388, 300)).toBe(352);
+    expect(computeScrollPaddingBottom(740, 500, 300)).toBe(300);
+    expect(computeScrollPaddingBottom(0, 388, 280)).toBe(280);
   });
 });

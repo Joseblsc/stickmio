@@ -1,18 +1,19 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  FlatList,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
+import React, {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {Image, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {fetchCatalog} from '../api/addonClient';
+import {CatalogRow, CatalogRowItem} from '../components/CatalogRow';
 import {FocusableButton} from '../components/FocusableButton';
 import {GradientScrim} from '../components/GradientScrim';
-import {PosterCard} from '../components/PosterCard';
+import {POSTER_CARD_HEIGHT, POSTER_CARD_WIDTH} from '../components/PosterCard';
 import {useApp} from '../context/AppContext';
+import {useAnchoredRowScroll} from '../hooks/useAnchoredRowScroll';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {AddonDescriptor, MetaPreview} from '../types/stremio';
@@ -22,7 +23,7 @@ interface CatalogRowData {
   key: string;
   title: string;
   addonName: string;
-  items: MetaPreview[];
+  items: CatalogRowItem[];
 }
 
 interface HomeScreenProps {
@@ -30,15 +31,46 @@ interface HomeScreenProps {
 }
 
 const SKELETON_ITEMS = [0, 1, 2, 3, 4, 5, 6];
+const CONTINUE_WATCHING_ROW_KEY = '__continue_watching__';
+const HOME_TOP_INSET = s(16);
+const HOME_DEFAULT_VIEWPORT_HEIGHT = s(740);
+const HOME_ESTIMATED_ROW_HEIGHT = s(388);
+const HOME_MIN_BOTTOM_PADDING = s(340);
+const SPOTLIGHT_DEBOUNCE_MS = 65;
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
   const {enabledAddons, continueWatching, syncing} = useApp();
   const {language, t} = useI18n();
-  const [rowsByKey, setRowsByKey] = useState<Record<string, CatalogRowData>>({});
+  const [rowsByKey, setRowsByKey] = useState<Record<string, CatalogRowData>>(
+    {},
+  );
   const [loading, setLoading] = useState(true);
   const [spotlight, setSpotlight] = useState<MetaPreview | null>(null);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const spotlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const {
+    scrollViewRef,
+    paddingBottom,
+    onViewportLayout,
+    registerRowLayout,
+    scrollToRow,
+    resetScroll,
+  } = useAnchoredRowScroll({
+    topInset: HOME_TOP_INSET,
+    defaultViewportHeight: HOME_DEFAULT_VIEWPORT_HEIGHT,
+    estimatedRowHeight: HOME_ESTIMATED_ROW_HEIGHT,
+    minPaddingBottom: HOME_MIN_BOTTOM_PADDING,
+  });
+
+  useEffect(() => {
+    return () => {
+      if (spotlightTimerRef.current) {
+        clearTimeout(spotlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const catalogTargets = useMemo(() => {
     const targets: Array<{
@@ -110,6 +142,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      resetScroll(false);
       setLoading(true);
       setRowsByKey({});
 
@@ -134,13 +167,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
             }
             const trimmed = items.slice(0, 20);
             if (trimmed.length > 0) {
+              const rowItems: CatalogRowItem[] = trimmed.map((preview) => ({
+                key: `${target.key}-${preview.id}`,
+                preview,
+              }));
               setRowsByKey((prev) => ({
                 ...prev,
                 [target.key]: {
                   key: target.key,
                   title: target.title,
                   addonName: target.addonName,
-                  items: trimmed,
+                  items: rowItems,
                 },
               }));
               setSpotlight((prev) => prev || trimmed[0]);
@@ -157,7 +194,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
         setLoading(false);
       }
     },
-    [catalogTargets],
+    [catalogTargets, resetScroll],
   );
 
   useEffect(() => {
@@ -166,6 +203,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
       abortRef.current?.abort();
     };
   }, [loadCatalogs]);
+
+  const continueWatchingItems = useMemo<CatalogRowItem[]>(
+    () =>
+      continueWatching.map((item) => {
+        const preview: MetaPreview = {
+          id: item._id,
+          type: item.type,
+          name: item.name,
+          poster: item.poster,
+          background: item.background,
+          logo: item.logo,
+          releaseInfo: item.year,
+        };
+        const progressRatio =
+          item.state.duration > 0 && item.state.timeOffset > 1000
+            ? item.state.timeOffset / item.state.duration
+            : 0.06;
+        return {
+          key: `cw-${item._id}`,
+          preview,
+          progressRatio,
+          badgeText: formatContinueWatchingBadge(item, language),
+        };
+      }),
+    [continueWatching, language],
+  );
 
   const rows = useMemo(() => {
     const ordered: CatalogRowData[] = [];
@@ -182,20 +245,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
     if (spotlight) {
       return spotlight;
     }
-    if (continueWatching.length > 0) {
-      const cw = continueWatching[0];
-      return {
-        id: cw._id,
-        type: cw.type,
-        name: cw.name,
-        poster: cw.poster,
-        background: cw.background,
-        logo: cw.logo,
-        releaseInfo: cw.year,
-      };
+    if (continueWatchingItems.length > 0) {
+      return continueWatchingItems[0].preview;
     }
-    return rows[0]?.items[0] || null;
-  }, [spotlight, continueWatching, rows]);
+    return rows[0]?.items[0]?.preview || null;
+  }, [spotlight, continueWatchingItems, rows]);
+
+  const handleRowItemFocus = useCallback(
+    (rowKey: string, item: MetaPreview) => {
+      scrollToRow(rowKey, true);
+      if (spotlightTimerRef.current) {
+        clearTimeout(spotlightTimerRef.current);
+      }
+      spotlightTimerRef.current = setTimeout(() => {
+        spotlightTimerRef.current = null;
+        startTransition(() => {
+          setSpotlight(item);
+        });
+      }, SPOTLIGHT_DEBOUNCE_MS);
+    },
+    [scrollToRow],
+  );
+
+  const scrollContentStyle = useMemo(
+    () => [styles.scrollContent, {paddingBottom}],
+    [paddingBottom],
+  );
 
   const showLogoImage = Boolean(
     activeSpotlight?.logo && activeSpotlight.logo !== failedLogoUrl,
@@ -287,58 +362,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
+        onLayout={onViewportLayout}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={scrollContentStyle}
         showsVerticalScrollIndicator={false}>
-        {continueWatching.length > 0 ? (
-          <View style={styles.rowSection}>
-            <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>{t('home.continueWatching')}</Text>
-              <Text style={styles.rowTag}>{continueWatching.length}</Text>
-            </View>
-            <TVFocusGuideView autoFocus>
-              <FlatList
-                horizontal
-                data={continueWatching}
-                keyExtractor={(item) => `cw-${item._id}`}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={5}
-                updateCellsBatchingPeriod={50}
-                removeClippedSubviews={false}
-                renderItem={({item, index}) => {
-                  const preview: MetaPreview = {
-                    id: item._id,
-                    type: item.type,
-                    name: item.name,
-                    poster: item.poster,
-                    background: item.background,
-                    logo: item.logo,
-                    releaseInfo: item.year,
-                  };
-                  const ratio =
-                    item.state.duration > 0 && item.state.timeOffset > 1000
-                      ? item.state.timeOffset / item.state.duration
-                      : 0.06;
-                  return (
-                    <PosterCard
-                      item={preview}
-                      hasTVPreferredFocus={index === 0}
-                      progressRatio={ratio}
-                      badgeText={formatContinueWatchingBadge(item, language)}
-                      onFocus={() => setSpotlight(preview)}
-                      onPress={() => onOpenDetail(preview)}
-                    />
-                  );
-                }}
-              />
-            </TVFocusGuideView>
-          </View>
+        {continueWatchingItems.length > 0 ? (
+          <CatalogRow
+            rowKey={CONTINUE_WATCHING_ROW_KEY}
+            title={t('home.continueWatching')}
+            countBadge={continueWatchingItems.length}
+            items={continueWatchingItems}
+            preferredFocusFirstItem
+            onRowLayout={registerRowLayout}
+            onRowItemFocus={handleRowItemFocus}
+            onItemPress={onOpenDetail}
+          />
         ) : null}
 
         {loading && rows.length === 0 ? (
-          <View style={styles.rowSection}>
+          <View style={styles.skeletonSection}>
             <View style={styles.skeletonTitle} />
             <View style={styles.skeletonRow}>
               {SKELETON_ITEMS.map((idx) => (
@@ -364,37 +407,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
         ) : null}
 
         {rows.map((row, rowIndex) => (
-          <View key={row.key} style={styles.rowSection}>
-            <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>{row.title}</Text>
-              <Text style={styles.rowAddonTag}>{row.addonName}</Text>
-            </View>
-            <TVFocusGuideView autoFocus>
-              <FlatList
-                horizontal
-                data={row.items}
-                keyExtractor={(item) => `${row.key}-${item.id}`}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={8}
-                maxToRenderPerBatch={8}
-                windowSize={5}
-                updateCellsBatchingPeriod={50}
-                removeClippedSubviews={false}
-                renderItem={({item, index}) => (
-                  <PosterCard
-                    item={item}
-                    hasTVPreferredFocus={
-                      continueWatching.length === 0 &&
-                      rowIndex === 0 &&
-                      index === 0
-                    }
-                    onFocus={() => setSpotlight(item)}
-                    onPress={() => onOpenDetail(item)}
-                  />
-                )}
-              />
-            </TVFocusGuideView>
-          </View>
+          <CatalogRow
+            key={row.key}
+            rowKey={row.key}
+            title={row.title}
+            addonName={row.addonName}
+            items={row.items}
+            preferredFocusFirstItem={
+              continueWatchingItems.length === 0 && rowIndex === 0
+            }
+            onRowLayout={registerRowLayout}
+            onRowItemFocus={handleRowItemFocus}
+            onItemPress={onOpenDetail}
+          />
         ))}
       </ScrollView>
     </View>
@@ -411,7 +436,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: s(640),
+    height: s(600),
     overflow: 'hidden',
   },
   heroBg: {
@@ -419,11 +444,11 @@ const styles = StyleSheet.create({
     opacity: 0.62,
   },
   hero: {
-    height: s(370),
+    height: s(340),
     justifyContent: 'space-between',
     paddingHorizontal: s(48),
-    paddingTop: s(28),
-    paddingBottom: s(22),
+    paddingTop: s(24),
+    paddingBottom: s(16),
   },
   heroTopBar: {
     flexDirection: 'row',
@@ -461,22 +486,22 @@ const styles = StyleSheet.create({
     maxWidth: s(820),
   },
   heroLogo: {
-    height: s(92),
-    width: s(440),
-    marginBottom: s(12),
+    height: s(82),
+    width: s(420),
+    marginBottom: s(10),
   },
   heroTitle: {
     color: COLORS.text,
-    fontSize: fs(48),
+    fontSize: fs(44),
     fontWeight: '800',
-    marginBottom: s(10),
+    marginBottom: s(8),
   },
   heroMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: s(10),
-    marginBottom: s(12),
+    marginBottom: s(10),
   },
   imdbPill: {
     flexDirection: 'row',
@@ -517,46 +542,20 @@ const styles = StyleSheet.create({
   },
   heroDesc: {
     color: COLORS.textSecondary,
-    fontSize: fs(19),
-    lineHeight: fs(27),
+    fontSize: fs(18),
+    lineHeight: fs(25),
     maxWidth: s(740),
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingTop: s(10),
-    paddingBottom: s(40),
+    paddingTop: HOME_TOP_INSET,
     paddingLeft: s(48),
     paddingRight: s(24),
   },
-  rowSection: {
-    marginBottom: s(32),
-  },
-  rowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(12),
-    marginBottom: s(14),
-  },
-  rowTitle: {
-    color: COLORS.text,
-    fontSize: fs(24),
-    fontWeight: '700',
-  },
-  rowTag: {
-    color: COLORS.accentBright,
-    backgroundColor: COLORS.accentSoft,
-    paddingHorizontal: s(10),
-    paddingVertical: s(2),
-    borderRadius: s(999),
-    fontSize: fs(14),
-    fontWeight: '700',
-  },
-  rowAddonTag: {
-    color: COLORS.textMuted,
-    fontSize: fs(15),
-    fontWeight: '600',
+  skeletonSection: {
+    marginBottom: s(24),
   },
   skeletonTitle: {
     width: s(240),
@@ -570,8 +569,8 @@ const styles = StyleSheet.create({
     gap: s(20),
   },
   skeletonCard: {
-    width: s(186),
-    height: s(278),
+    width: POSTER_CARD_WIDTH,
+    height: POSTER_CARD_HEIGHT,
     borderRadius: s(10),
     backgroundColor: COLORS.surface,
     borderWidth: 1,
