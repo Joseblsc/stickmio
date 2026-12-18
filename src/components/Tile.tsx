@@ -35,8 +35,9 @@ export const Tile = ({
       onFocus={onFocus}
       onBlur={onBlur}
       testID={testID}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
+      aria-label={accessibilityLabel || label}
+      role="button"
+      accessibilityHint={`Seleccionar ${accessibilityLabel || label}`}
       hasTVPreferredFocus={hasTVPreferredFocus}>
       <View style={styles.topHalf}>
         <Image
