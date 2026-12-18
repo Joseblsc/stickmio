@@ -158,17 +158,17 @@ Segunda línea`;
   it('builds addon resource URLs while preserving query parameters', () => {
     expect(
       buildAddonResourceUrl(
-        'https://torrentio.strem.fun/providers=yts|sort=quality/manifest.json?apikey=abc',
+        'https://addon.example.com/providers=yts|sort=quality/manifest.json?apikey=abc',
         'stream/movie/tt1234567.json',
       ),
     ).toBe(
-      'https://torrentio.strem.fun/providers=yts|sort=quality/stream/movie/tt1234567.json?apikey=abc',
+      'https://addon.example.com/providers=yts|sort=quality/stream/movie/tt1234567.json?apikey=abc',
     );
   });
 
   it('parses stream resolution, cache state, size, seeders, and torrent server URLs', () => {
     const meta = parseStreamMetadata(
-      '[RD+] Torrentio 4K DV HDR10+ HEVC Atmos\nMovie.2025.2160p.mkv\n👤 142 💾 18.4 GB',
+      '[RD+] Example 4K DV HDR10+ HEVC Atmos\nMovie.2025.2160p.mkv\n👤 142 💾 18.4 GB',
     );
     expect(meta.resolution).toBe('4K');
     expect(meta.isCached).toBe(true);
@@ -179,7 +179,7 @@ Segunda línea`;
     );
 
     const torrentItem = {
-      name: 'Torrentio\n1080p',
+      name: 'Example\n1080p',
       title: 'Example.1080p.mkv\n👤 88 💾 4.2 GB',
       infoHash: 'ABCDEF1234567890ABCDEF1234567890ABCDEF12',
       fileIdx: 2,
@@ -192,12 +192,12 @@ Segunda línea`;
       'http://192.168.1.50:11470/abcdef1234567890abcdef1234567890abcdef12/2',
     );
 
-    const withoutServer = parseAddonStreams('Torrentio', [torrentItem]);
+    const withoutServer = parseAddonStreams('Example', [torrentItem]);
     expect(withoutServer.streams).toHaveLength(0);
     expect(withoutServer.skippedP2pCount).toBe(1);
 
     const withServer = parseAddonStreams(
-      'Torrentio',
+      'Example',
       [torrentItem],
       'http://192.168.1.50:11470',
     );

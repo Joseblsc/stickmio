@@ -21,7 +21,7 @@ Stickmio connects directly to your Stremio account, addons, library, and watch h
 - **Native Vega OS Playback (`@amazon-devices/react-native-w3cmedia`)**:
   - Direct-first `VideoPlayer` playback with automatic `HEAD`-redirect resolution and browser `User-Agent` fallback on playback error or timeout.
   - In-player stream switcher, `"Probar siguiente stream"` error recovery, multi-track audio selector, and **OpenSubtitles v3** external SRT/VTT subtitles with sync offset (`±0.5s`) and configurable size/language.
-  - **Debrid & Direct HTTP/HTTPS** out of the box, plus **optional LAN Stremio Streaming Server** support (`http://<lan-ip>:11470`) in **Ajustes** to play raw P2P `infoHash` torrent links without an on-device BitTorrent engine.
+  - **Direct HTTP/HTTPS streams** from the addons you install, plus **optional LAN Stremio Streaming Server** support (`http://<lan-ip>:11470`) in **Ajustes** to play raw P2P `infoHash` torrent links without an on-device BitTorrent engine.
 
 ---
 
@@ -118,18 +118,13 @@ vega device uninstall-app --appName com.stickmio.app.main
 
 ### 5. First-Time App Setup
 
-Launch **Stickmio** on your TV and sign in using the **QR code** (`link.stremio.com`), your **Stremio email & password**, or **Guest Mode**. Then configure your Debrid addons or optional local streaming server below.
+Launch **Stickmio** on your TV and sign in using the **QR code** (`link.stremio.com`), your **Stremio email & password**, or **Guest Mode**. Then install the addons you want to use (see below).
 
 ---
 
-## Streaming Setup (Debrid & P2P Torrents)
+## Addons
 
-1. **Debrid / Direct HTTP Addons (Recommended)**:
-   - Configure addons such as Torrentio, Comet, or TorBox with your Debrid API key in Stremio, then sync your account (or paste the `manifest.json` URL directly in **Addons**).
-2. **Raw P2P Torrents via Stremio Streaming Server (Optional)**:
-   - Vega OS does not include a built-in BitTorrent daemon. To play raw `infoHash` torrent links directly, run Stremio Desktop or `stremio-server` on your LAN (e.g., `http://192.168.1.50:11470`), enter that URL under **Ajustes → Servidor de Streaming Stremio**, and click **Guardar y probar**.
-
----
+Stickmio ships only with **Cinemeta** (catalogs/metadata) and **OpenSubtitles v3** (subtitles). It does not include or recommend any stream provider. Install the addons you want from the **Addons** screen (paste a `manifest.json` URL) or sync them from your Stremio account. You are responsible for making sure you have the right to access any content you play.
 
 ## Available Scripts
 

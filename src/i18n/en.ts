@@ -54,7 +54,7 @@ export const en = {
   'home.typeMovie': 'MOVIE',
   'home.typeSeries': 'SERIES',
   'home.defaultDesc':
-    'Explore your addon catalogs and play HTTP or Debrid streams instantly on Vega OS.',
+    'Explore your addon catalogs and play streams from your installed addons on Vega OS.',
   'home.continueWatching': 'Continue Watching',
   'home.emptyTitle': 'Unable to load catalogs',
   'home.emptySub':
@@ -192,7 +192,7 @@ export const en = {
   'detail.emptyStreamsSkippedP2p':
     'Skipped {count} P2P torrents because you do not have a Debrid addon or a Stremio Streaming Server URL configured in Settings.',
   'detail.emptyStreamsNone':
-    'No stream addon returned results. Configure a Debrid addon (Torrentio/TorBox) or add a Stremio Server in Settings.',
+    'No stream addon returned results. Install a stream addon from the Addons screen.',
   'detail.playStreamHint': 'Play this stream',
 
   'player.connecting': 'Connecting to stream...',

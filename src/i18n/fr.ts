@@ -60,7 +60,7 @@ export const fr: Record<TranslationKey, string> = {
   'home.typeMovie': 'FILM',
   'home.typeSeries': 'SÉRIE',
   'home.defaultDesc':
-    'Explorez les catalogues de vos addons et lisez vos flux HTTP ou Debrid instantanément sur Vega OS.',
+    'Explorez les catalogues de vos addons et lisez les flux de vos addons instantanément sur Vega OS.',
   'home.continueWatching': 'Continuer à regarder',
   'home.emptyTitle': 'Impossible de charger les catalogues',
   'home.emptySub':
@@ -204,7 +204,7 @@ export const fr: Record<TranslationKey, string> = {
   'detail.emptyStreamsSkippedP2p':
     '{count} torrents P2P ont été ignorés car vous n’avez pas d’addon Debrid ni d’URL de serveur de streaming Stremio configurée dans Paramètres.',
   'detail.emptyStreamsNone':
-    'Aucun addon de flux n’a renvoyé de résultats. Configurez un addon Debrid (Torrentio/TorBox) ou ajoutez un serveur Stremio dans Paramètres.',
+    'Aucun addon de flux n’a renvoyé de résultats. Installez un addon de flux depuis l’écran Addons.',
   'detail.playStreamHint': 'Lire ce flux',
 
   'player.connecting': 'Connexion au flux...',

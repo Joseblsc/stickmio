@@ -76,14 +76,14 @@ describe('i18n localization', () => {
 
   it('interpolates placeholders and tracks active module language', () => {
     expect(
-      translate('en', 'addons.installSuccess', {name: 'Torrentio'}),
-    ).toBe('Addon "Torrentio" installed successfully.');
+      translate('en', 'addons.installSuccess', {name: 'Example Addon'}),
+    ).toBe('Addon "Example Addon" installed successfully.');
     expect(
-      translate('es', 'addons.installSuccess', {name: 'Torrentio'}),
-    ).toBe('Addon "Torrentio" instalado correctamente.');
+      translate('es', 'addons.installSuccess', {name: 'Example Addon'}),
+    ).toBe('Addon "Example Addon" instalado correctamente.');
     expect(
-      translate('fr', 'addons.installSuccess', {name: 'Torrentio'}),
-    ).toBe('Addon « Torrentio » installé avec succès.');
+      translate('fr', 'addons.installSuccess', {name: 'Example Addon'}),
+    ).toBe('Addon « Example Addon » installé avec succès.');
 
     setCurrentLanguage('fr');
     expect(getCurrentLanguage()).toBe('fr');
