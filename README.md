@@ -142,8 +142,50 @@ Launch **VegaStremio** on your TV and sign in using the **QR code** (`link.strem
 | `npm run build:debug` | Build Vega OS Debug `.vpkg` |
 | `npm run build:release` | Build Vega OS Release `.vpkg` |
 | `npm run release` | Run `lint`, `test`, and `build:release` |
+| `npm run validate:commit` | Validate a commit message file or `--text "..."` against Conventional Commits |
 
 *(On Windows with Node/Vega CLI installed in WSL, prefix commands with `wsl bash -lc "cd /mnt/c/path/to/vega-os-stremio && <command>"`.)*
+
+---
+
+## Contributing & Conventional Commits
+
+`main` is protected against direct pushes from non-admin contributors—open a **Pull Request** targeting `main`.
+
+All PR titles and commit messages must follow **[Conventional Commits](https://www.conventionalcommits.org/)**:
+
+```text
+<type>(optional-scope): <short description>
+```
+
+Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+
+Examples:
+
+- `feat(player): add audio track switcher`
+- `fix(detail): cancel stale stream fetches on episode change`
+- `docs: update installation steps`
+- `feat!: change saved settings schema` (or add `BREAKING CHANGE:` in the commit body)
+
+**Enforcement**:
+- **Locally**: `npm install` runs `prepare` to configure `core.hooksPath=.githooks`, enabling [`.githooks/commit-msg`](.githooks/commit-msg). You can also enable it manually with `git config core.hooksPath .githooks`.
+- **In CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) validates PR titles, every commit in the PR, TypeScript (`tsc --noEmit`), ESLint (`npm run lint`), and Jest (`npm test`).
+
+---
+
+## Automated Releases
+
+Every merge or push to `main` automatically runs [`.github/workflows/release.yml`](.github/workflows/release.yml) to compute the next Semantic Version, build a Release `.vpkg` using the Amazon Vega SDK (`2.0.15159`), push the `vX.Y.Z` tag, and publish a GitHub Release with `vegastremio-vX.Y.Z-armv7.vpkg` attached.
+
+Version bump rules (evaluated across commits since the last `v*` tag):
+
+| Commit(s) since last tag | Bump | Example (`1.0.2` →) |
+| :--- | :--- | :--- |
+| Any `type!:` or `BREAKING CHANGE:` | **Major (`+1.0.0`)** | `2.0.0` |
+| Any `feat:` / `feat(scope):` | **Minor (`+0.1.0`)** | `1.1.0` |
+| Anything else (`fix:`, `docs:`, `chore:`, `refactor:`, etc.) | **Patch (`+0.0.1`)** | `1.0.3` |
+
+*(Include `[skip release]` in a commit message if you need to push to `main` without publishing a new `.vpkg` release.)*
 
 ---
 
@@ -151,6 +193,15 @@ Launch **VegaStremio** on your TV and sign in using the **QR code** (`link.strem
 
 ```text
 vega-os-stremio/
+├── .githooks/
+│   └── commit-msg            # Local Conventional Commits git hook
+├── .github/workflows/
+│   ├── ci.yml                # PR Conventional Commits, TypeScript, ESLint & Jest checks
+│   └── release.yml           # Auto SemVer bump, Vega SDK .vpkg build & GitHub Release on main
+├── scripts/
+│   ├── releaseUtils.js       # Conventional Commit validator & SemVer bump helpers
+│   ├── validate-commit-msg.js# CLI commit message / PR title validator
+│   └── compute-next-version.js# Computes & applies next version/build-number in CI
 ├── app.json                  # KRL app registration name (com.vegastremio.app.main)
 ├── index.js                  # Entry point registering App
 ├── manifest.toml             # Vega OS package manifest & services
@@ -192,5 +243,6 @@ vega-os-stremio/
 └── test/
     ├── __mocks__/react-native-kepler.js
     ├── App.spec.tsx          # Unit tests for addon URLs, stream parsing, subtitles, progress
+    ├── release.spec.ts       # Unit tests for Conventional Commits & SemVer bump logic
     └── Tile.spec.tsx         # Component test for Tile
 ```

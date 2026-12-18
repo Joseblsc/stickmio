@@ -1,0 +1,107 @@
+name: Release VegaStremio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether release should run
+        id: check
+        run: |
+          EXISTING_TAG=$(git tag --points-at HEAD "v*" | head -n 1)
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+          if [ -n "$EXISTING_TAG" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "HEAD already tagged as $EXISTING_TAG; skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          elif echo "$COMMIT_MSG" | grep -qF "[skip release]"; then
+            echo "Found [skip release] in commit message; skipping release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js
+        if: steps.check.outputs.should_release == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.check.outputs.should_release == 'true'
+        run: npm ci
+
+      - name: Compute and apply SemVer version
+        if: steps.check.outputs.should_release == 'true'
+        id: version
+        run: node scripts/compute-next-version.js --apply --github-output
+
+      - name: Verify TypeScript, Lint, and Tests
+        if: steps.check.outputs.should_release == 'true'
+        run: |
+          npx tsc --noEmit
+          npm run lint
+          npm test
+
+      - name: Install Amazon Vega SDK
+        if: steps.check.outputs.should_release == 'true'
+        run: |
+          export NONINTERACTIVE=true
+          export SKIP_VVD_INSTALL=true
+          export VEGA_SDK_VERSION=2.0.15159
+          curl -fsSL https://sdk-installer.vega.labcollab.net/get_vvm.sh | bash
+          echo "$HOME/vega/bin" >> "$GITHUB_PATH"
+          if [ -f "$HOME/vega/env" ]; then
+            grep '^export KEPLER_SDK_PATH=' "$HOME/vega/env" | sed 's/^export //' >> "$GITHUB_ENV" || true
+          fi
+
+      - name: Build Vega OS Release .vpkg
+        if: steps.check.outputs.should_release == 'true'
+        run: npm run build:release
+
+      - name: Package .vpkg artifact
+        if: steps.check.outputs.should_release == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          VPKG_PATH=$(find build -name "*.vpkg" -type f | head -n 1)
+          if [ -z "$VPKG_PATH" ]; then
+            echo "Error: No .vpkg artifact found under build/"
+            exit 1
+          fi
+          ASSET_NAME="vegastremio-${TAG}-armv7.vpkg"
+          cp "$VPKG_PATH" "$ASSET_NAME"
+          echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
+        id: package
+
+      - name: Create tag and GitHub Release
+        if: steps.check.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BUMP: ${{ steps.version.outputs.bump }}
+          ASSET_NAME: ${{ steps.package.outputs.asset_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG ($BUMP)"
+          git push origin "$TAG"
+          gh release create "$TAG" "$ASSET_NAME" \
+            --title "VegaStremio $TAG" \
+            --generate-notes

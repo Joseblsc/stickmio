@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  conventional-commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate PR title (Conventional Commits)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/validate-commit-msg.js --text "$PR_TITLE"
+
+      - name: Validate commits in PR (Conventional Commits)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          node -e '
+            const {execSync} = require("child_process");
+            const {validateCommitMessage} = require("./scripts/releaseUtils");
+            const raw = execSync(`git log origin/${process.env.BASE_REF}..HEAD --format=%B%x1e`, {encoding: "utf8"});
+            const msgs = raw.split("\x1e").map((s) => s.trim()).filter(Boolean);
+            let failed = false;
+            for (const msg of msgs) {
+              const res = validateCommitMessage(msg);
+              if (!res.valid) {
+                console.error("Invalid commit message:\n" + msg + "\n-> " + res.reason + "\n");
+                failed = true;
+              }
+            }
+            if (failed) process.exit(1);
+            console.log(`Validated ${msgs.length} commit(s).`);
+          '
+
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test

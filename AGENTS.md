@@ -93,4 +93,20 @@ This file documents the architecture, platform constraints, known tooling pitfal
 
 - **Preserve Existing Template Tests**: Keep `src/components/Tile.tsx` and `test/Tile.spec.tsx` intact unless explicitly asked to remove them.
 - **Kepler Mock**: `jest.config.json` maps `@amazon-devices/react-native-kepler` to `test/__mocks__/react-native-kepler.js`. If you import new symbols from `@amazon-devices/react-native-kepler` in code imported by tests, add corresponding stubs to `test/__mocks__/react-native-kepler.js`.
-- **Unit Tests**: Add or update coverage in `test/App.spec.tsx` whenever changing URL builders, stream parsers, subtitle parsing, or Continue Watching logic.
+- **Unit Tests**: Add or update coverage in `test/App.spec.tsx` (or `test/release.spec.ts` for release tooling) whenever changing URL builders, stream parsers, subtitle parsing, Continue Watching, or SemVer/commit-validation logic.
+
+---
+
+## 7. Git, Conventional Commits & Automated Releases
+
+- **Conventional Commits Required**: Every commit message and PR title must follow `<type>(<optional-scope>): <description>` (allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`).
+  - Local enforcement: `.githooks/commit-msg` (activated via `npm install` `prepare` script / `git config core.hooksPath .githooks`) calls `scripts/validate-commit-msg.js`.
+  - CI enforcement: `.github/workflows/ci.yml` validates PR titles and every commit on PRs targeting `main`.
+- **SemVer & Automated `.vpkg` Releases (`.github/workflows/release.yml`)**:
+  - Every push/merge to `main` (unless `HEAD` already has a `v*` tag or the commit message contains `[skip release]`) triggers a release build:
+    - Breaking change (`!:` or `BREAKING CHANGE:` body) → `+1.0.0` (Major)
+    - `feat` → `+0.1.0` (Minor)
+    - Anything else (`fix`, `docs`, `chore`, `refactor`, etc.) → `+0.0.1` (Patch)
+  - `scripts/compute-next-version.js --apply` updates `manifest.toml` (`version` + `build-number`) and `package.json` (`version`) inside the CI workspace before running `npm run build:release` with Vega SDK `2.0.15159`.
+  - The workflow pushes an annotated `vX.Y.Z` tag and creates a GitHub Release with `vegastremio-vX.Y.Z-armv7.vpkg` attached — it intentionally does **not** push bump commits back to `main`, avoiding conflicts with `main` branch protection.
+- **Branch Protection**: `main` on GitHub requires Pull Requests with 1 approval for non-admins (`enforce_admins: false`), and disables force-pushes and branch deletion. Never force-push `main`.

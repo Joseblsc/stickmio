@@ -1,0 +1,15 @@
+#!/bin/sh
+if command -v node >/dev/null 2>&1; then
+  exec node scripts/validate-commit-msg.js "$1"
+elif command -v wsl >/dev/null 2>&1; then
+  MSG_FILE="$1"
+  case "$MSG_FILE" in
+    [A-Za-z]:/*|[A-Za-z]:\\*)
+      MSG_FILE=$(wsl wslpath -u "$MSG_FILE")
+      ;;
+  esac
+  exec wsl node scripts/validate-commit-msg.js "$MSG_FILE"
+else
+  echo "Error: 'node' not found in PATH to validate Conventional Commit message." >&2
+  exit 1
+fi
