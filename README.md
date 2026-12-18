@@ -1,0 +1,196 @@
+# VegaStremio
+
+Native React Native for Vega (Kepler) Stremio client built for **Amazon Fire TV** running **Vega OS 2.0**.
+
+VegaStremio connects directly to your Stremio account, addons, library, and watch history with a TV-first Stremio interface, progressive addon loading, and native W3C Media playback.
+
+---
+
+## Features
+
+- **Stremio Account & Cloud Sync**:
+  - Sign in via **QR link** (`link.stremio.com`), **Email & Password**, or **Guest Mode** (local storage).
+  - Syncs installed addons, saved library items, and **Continue Watching** watch progress (`timeOffset`, `duration`, `video_id`) compatible with `stremio-core`.
+- **Official Stremio TV Experience**:
+  - Collapsible left TV navigation rail (`Inicio`, `Descubrir`, `Biblioteca`, `Addons`, `Ajustes`) that expands on D-pad focus.
+  - Full-bleed fanart hero spotlight with title logos, IMDb ratings, and skeleton loading states.
+  - Split-pane Detail view with season/episode thumbnails on the left and a progressive Streams panel with addon filter tabs, quality (`4K` / `1080p` / `720p` / `SD`), cached (`⚡`), file size, and seeder badges on the right.
+  - Search & Discover screen with quick genre discovery (`Action`, `Sci-Fi`, `Comedy`, `Drama`, `Thriller`, `Animation`).
+- **Fast Progressive Addon Loading & Caching**:
+  - Streams and catalogs load concurrently per addon and render incrementally as each addon responds, with in-memory TTL caching and `AbortController` cancellation on navigation.
+- **Native Vega OS Playback (`@amazon-devices/react-native-w3cmedia`)**:
+  - Direct-first `VideoPlayer` playback with automatic `HEAD`-redirect resolution and browser `User-Agent` fallback on playback error or timeout.
+  - In-player stream switcher, `"Probar siguiente stream"` error recovery, multi-track audio selector, and **OpenSubtitles v3** external SRT/VTT subtitles with sync offset (`±0.5s`) and configurable size/language.
+  - **Debrid & Direct HTTP/HTTPS** out of the box, plus **optional LAN Stremio Streaming Server** support (`http://<lan-ip>:11470`) in **Ajustes** to play raw P2P `infoHash` torrent links without an on-device BitTorrent engine.
+
+---
+
+## Installation
+
+### Prerequisites
+
+- **Target Device**: Amazon Fire TV running **Vega OS 2.0+** (or the **Vega Simulator / Virtual Device**).
+- **Development Tools**:
+  - **Amazon Vega SDK 2.0+** with the `vega` CLI available in your `PATH`.
+  - **Node.js `>= 20`** (if building from source).
+  - **Windows users**: Install and run the Vega SDK and Node.js inside **WSL2** (Ubuntu).
+
+---
+
+### 1. Enable Developer Mode & Connect Your Fire TV
+
+1. On your Fire TV, open **Settings → My Fire TV → About**.
+2. Select your device name **7 times** until **Developer Options** appears.
+3. Open **Developer Options** and enable **Developer Mode / Debugging**.
+4. Connect your Fire TV to your computer (USB or over your local network) and confirm the Vega CLI detects it:
+
+```bash
+vega device list
+```
+
+---
+
+### 2. Option A — Install a Pre-built `.vpkg` (Releases)
+
+If you downloaded a pre-built `.vpkg` package from GitHub Releases, install and launch it with one command:
+
+```bash
+vega run-app /path/to/vegastremio_armv7.vpkg com.vegastremio.app.main
+```
+
+If multiple devices are connected, pass the serial shown by `vega device list`:
+
+```bash
+vega run-app /path/to/vegastremio_armv7.vpkg com.vegastremio.app.main --deviceId <DEVICE_SERIAL>
+```
+
+---
+
+### 3. Option B — Build & Install from Source
+
+1. **Clone the repository and install dependencies**:
+
+```bash
+git clone https://github.com/Joseblsc/vega-os-stremio.git
+cd vega-os-stremio
+npm install
+```
+
+2. **Build the Release `.vpkg`** (or use `npm run build:debug` for development):
+
+```bash
+npm run build:release
+```
+
+3. **Install and launch on your connected Fire TV**:
+
+```bash
+vega device install-app --directory . -b Release
+vega device launch-app --appName com.vegastremio.app.main
+```
+
+Alternatively, pass the generated `.vpkg` path directly to `vega run-app`:
+
+```bash
+vega run-app build/private/kepler/@amazon-devices/vegastremio/0.1/vega/armv7/Release/@amazon-devices/vegastremio_armv7.vpkg com.vegastremio.app.main
+```
+
+#### Testing on the Vega Simulator / Virtual Device
+
+```bash
+npm run build:debug
+vega device install-app --device Simulator --directory . -b Debug
+vega device launch-app --device Simulator --appName com.vegastremio.app.main
+```
+
+---
+
+### 4. Updating or Uninstalling
+
+- **Update**: Re-run `vega device install-app --directory . -b Release` (or `vega run-app ...`).
+- **Uninstall**:
+
+```bash
+vega device uninstall-app --appName com.vegastremio.app.main
+```
+
+---
+
+### 5. First-Time App Setup
+
+Launch **VegaStremio** on your TV and sign in using the **QR code** (`link.stremio.com`), your **Stremio email & password**, or **Guest Mode**. Then configure your Debrid addons or optional local streaming server below.
+
+---
+
+## Streaming Setup (Debrid & P2P Torrents)
+
+1. **Debrid / Direct HTTP Addons (Recommended)**:
+   - Configure addons such as Torrentio, Comet, or TorBox with your Debrid API key in Stremio, then sync your account (or paste the `manifest.json` URL directly in **Addons**).
+2. **Raw P2P Torrents via Stremio Streaming Server (Optional)**:
+   - Vega OS does not include a built-in BitTorrent daemon. To play raw `infoHash` torrent links directly, run Stremio Desktop or `stremio-server` on your LAN (e.g., `http://192.168.1.50:11470`), enter that URL under **Ajustes → Servidor de Streaming Stremio**, and click **Guardar y probar**.
+
+---
+
+## Available Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `npx tsc --noEmit` | Run TypeScript typechecking |
+| `npm run lint` | Run ESLint (`src`, `test`, `package.json`) with Kepler rules |
+| `npm test` | Run Jest unit & component tests |
+| `npm start` | Start Metro bundler |
+| `npm run build:debug` | Build Vega OS Debug `.vpkg` |
+| `npm run build:release` | Build Vega OS Release `.vpkg` |
+| `npm run release` | Run `lint`, `test`, and `build:release` |
+
+*(On Windows with Node/Vega CLI installed in WSL, prefix commands with `wsl bash -lc "cd /mnt/c/path/to/vega-os-stremio && <command>"`.)*
+
+---
+
+## Project Structure
+
+```text
+vega-os-stremio/
+├── app.json                  # KRL app registration name (com.vegastremio.app.main)
+├── index.js                  # Entry point registering App
+├── manifest.toml             # Vega OS package manifest & services
+├── package.json              # Scripts, React 19.2, RN 0.83, Kepler & W3C Media deps
+├── jest.config.json          # Jest configuration & Kepler mocks
+├── src/
+│   ├── App.tsx               # Root shell, route state, TV back handling
+│   ├── api/
+│   │   ├── stremioApi.ts     # Stremio cloud API (auth, QR link, datastore, addons) & fetch helper
+│   │   └── addonClient.ts    # Manifest, catalog, meta, progressive streams, torrent URL builder, subtitles
+│   ├── components/
+│   │   ├── FocusableButton.tsx
+│   │   ├── GradientScrim.tsx # Pure-RN multi-stop gradient scrim
+│   │   ├── PosterCard.tsx
+│   │   ├── Sidebar.tsx       # Collapsible TV navigation rail
+│   │   ├── StremioIcons.tsx  # Pure-RN geometric icons & Stremio logo mark
+│   │   └── Tile.tsx          # Template component covered by test/Tile.spec.tsx
+│   ├── context/
+│   │   └── AppContext.tsx    # Session, addons, library, continue watching, settings state
+│   ├── screens/
+│   │   ├── AccountScreen.tsx # Account, streaming server URL setup, subtitle preferences
+│   │   ├── AddonsScreen.tsx  # Install by manifest URL, enable/disable, remove
+│   │   ├── DetailScreen.tsx  # Split-pane metadata, episodes, progressive stream list
+│   │   ├── HomeScreen.tsx    # Hero spotlight, Continue Watching, catalog rows
+│   │   ├── LibraryScreen.tsx # Filterable saved library grid
+│   │   ├── LoginScreen.tsx   # QR link, email/password, guest login
+│   │   ├── PlayerScreen.tsx  # W3C VideoPlayer, OSD, audio/subs/stream switcher modals
+│   │   └── SearchScreen.tsx  # Cross-addon search & genre discovery
+│   ├── storage/
+│   │   └── storage.ts        # AsyncStorage persistence wrappers
+│   ├── theme/
+│   │   └── theme.ts          # Stremio palette + 1080p-baseline s()/fs() scaling helpers
+│   ├── types/
+│   │   └── stremio.ts        # Core Stremio, addon, stream, library & route types
+│   └── utils/
+│       ├── continueWatching.ts # stremio-core compatible progress & next-episode logic
+│       ├── format.ts         # Time formatting, language names, stream metadata/badge parser
+│       └── subtitleParser.ts # SRT & WebVTT parser and active cue lookup
+└── test/
+    ├── __mocks__/react-native-kepler.js
+    ├── App.spec.tsx          # Unit tests for addon URLs, stream parsing, subtitles, progress
+    └── Tile.spec.tsx         # Component test for Tile
+```
