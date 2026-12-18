@@ -6,7 +6,7 @@ version = "1.0.2"
 # Floor so local builds pass vpt validate; pass an increasing --build-number for every Appstore upload.
 build-number = 3
 id = "com.stickmio.app"
-icon = "@image/app_icon.png"
+# Omitted intentionally: defining icon = "@image/app_icon.png" causes Vega OS launcher to hang and hide sideloaded builds.
 
 [os.version]
 min = "2.0"
