@@ -31,6 +31,11 @@ import {
   VideoEpisode,
 } from '../types/stremio';
 import {formatTime, getLanguageName, isSpanishLang} from '../utils/format';
+import {attachStrippedMkvMse, MkvMseController} from '../utils/mkvMsePlayer';
+import {
+  formatMatroskaLargeBlockError,
+  parseMatroskaLargeBlockError,
+} from '../utils/mkvStripper';
 import {getActiveSubtitleText, parseSubtitles} from '../utils/subtitleParser';
 
 interface PlayerScreenProps {
@@ -158,13 +163,22 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
 
   const [activeStream, setActiveStream] = useState<ParsedStream>(stream);
   const [retryNonce, setRetryNonce] = useState(0);
-
-  useEffect(() => {
-    setActiveStream(stream);
-  }, [stream]);
+  const [playbackMode, setPlaybackMode] = useState<'direct' | 'mse-mkv'>(
+    'direct',
+  );
 
   const playerRef = useRef<VideoPlayer | null>(null);
   const surfaceHandleRef = useRef<string | null>(null);
+  const mseControllerRef = useRef<MkvMseController | null>(null);
+  const mseTargetUrlRef = useRef<string>(stream.url);
+  const matroskaBlockSizeRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    matroskaBlockSizeRef.current = undefined;
+    mseTargetUrlRef.current = stream.url;
+    setPlaybackMode('direct');
+    setActiveStream(stream);
+  }, [stream]);
   const initializedRef = useRef(false);
   const sourceLoadedRef = useRef(false);
   const disposedRef = useRef(false);
@@ -302,8 +316,82 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     ) {
       return;
     }
+    if (playbackMode === 'mse-mkv') {
+      const player = playerRef.current;
+      const surface = surfaceHandleRef.current;
+      if (!player || !surface) {
+        return;
+      }
+      sourceLoadedRef.current = true;
+      const targetUrl = mseTargetUrlRef.current || activeStream.url;
+      lastLoadedUrlRef.current = targetUrl;
+      player.autoplay = true;
+      player.setSurfaceHandle(surface);
+      setLoadingStatus('Reparando flujo MKV (omitiendo adjuntos)...');
+      attachStrippedMkvMse({
+        player,
+        url: targetUrl,
+        headers: {
+          'User-Agent': BROWSER_UA,
+          ...(activeStream.headers || {}),
+        },
+        startOffsetSec,
+        onStatus: (status) => {
+          if (!disposedRef.current) {
+            setLoadingStatus(status);
+          }
+        },
+        onError: (reason) => {
+          if (!disposedRef.current) {
+            if (watchdogTimerRef.current) {
+              clearTimeout(watchdogTimerRef.current);
+              watchdogTimerRef.current = null;
+            }
+            mseControllerRef.current?.dispose();
+            mseControllerRef.current = null;
+            setBuffering(false);
+            setErrorMsg(
+              formatMatroskaLargeBlockError(
+                matroskaBlockSizeRef.current,
+                reason,
+              ) + buildDiagnosticsLine(targetUrl, null),
+            );
+          }
+        },
+      })
+        .then((controller) => {
+          if (disposedRef.current) {
+            controller.dispose();
+            return;
+          }
+          mseControllerRef.current = controller;
+        })
+        .catch((err) => {
+          if (!disposedRef.current) {
+            if (watchdogTimerRef.current) {
+              clearTimeout(watchdogTimerRef.current);
+              watchdogTimerRef.current = null;
+            }
+            setBuffering(false);
+            const reason = err instanceof Error ? err.message : String(err);
+            setErrorMsg(
+              formatMatroskaLargeBlockError(
+                matroskaBlockSizeRef.current,
+                reason,
+              ) + buildDiagnosticsLine(targetUrl, null),
+            );
+          }
+        });
+      return;
+    }
     loadUrlIntoPlayer(activeStream.url, activeStream.headers);
-  }, [activeStream.url, activeStream.headers, loadUrlIntoPlayer]);
+  }, [
+    playbackMode,
+    activeStream.url,
+    activeStream.headers,
+    startOffsetSec,
+    loadUrlIntoPlayer,
+  ]);
 
   // Initialize VideoPlayer with direct-first playback and HEAD/UA recovery
   useEffect(() => {
@@ -325,7 +413,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     setBuffering(true);
     setPaused(false);
     setLoadingStatus(
-      activeStream.isTorrentServer
+      playbackMode === 'mse-mkv'
+        ? 'Reparando flujo MKV (omitiendo adjuntos)...'
+        : activeStream.isTorrentServer
         ? 'Conectando al servidor torrent...'
         : 'Conectando al stream...',
     );
@@ -370,6 +460,44 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         return;
       }
       clearWatchdog();
+
+      if (playbackMode === 'mse-mkv') {
+        mseControllerRef.current?.dispose();
+        mseControllerRef.current = null;
+        setBuffering(false);
+        setErrorMsg(
+          formatMatroskaLargeBlockError(
+            matroskaBlockSizeRef.current,
+            nativeErrMessage,
+          ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
+        );
+        return;
+      }
+
+      const largeBlock = parseMatroskaLargeBlockError(nativeErrMessage);
+      if (largeBlock.matched) {
+        recoveringRef.current = true;
+        matroskaBlockSizeRef.current = largeBlock.blockSizeBytes;
+        setBuffering(true);
+        setLoadingStatus(
+          'MKV con adjunto grande detectado. Preparando reproducción...',
+        );
+
+        const probe = await probeStreamWithHead(
+          activeStream.url,
+          activeStream.headers,
+        );
+        if (disposedRef.current) {
+          return;
+        }
+        mseTargetUrlRef.current =
+          probe?.finalUrl && !probe.isHtmlOrJson
+            ? probe.finalUrl
+            : lastLoadedUrlRef.current || activeStream.url;
+        recoveringRef.current = false;
+        setPlaybackMode('mse-mkv');
+        return;
+      }
 
       if (attemptStageRef.current === 0) {
         recoveringRef.current = true;
@@ -465,6 +593,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       syncClock();
       refreshAudioTracks();
       if (
+        playbackMode !== 'mse-mkv' &&
         startOffsetSec > 10 &&
         !initialSeekDoneRef.current &&
         playerRef.current
@@ -561,17 +690,33 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
           // AudioTrackList listener optional.
         }
         tryInitialAttach();
-        watchdogTimerRef.current = setTimeout(() => {
-          if (
-            !disposedRef.current &&
-            !hadProgressRef.current &&
-            attemptStageRef.current === 0
-          ) {
-            handleFailureOrTimeout(
-              'Tiempo de espera agotado al abrir el stream.',
-            );
-          }
-        }, 12000);
+        if (playbackMode === 'mse-mkv') {
+          watchdogTimerRef.current = setTimeout(() => {
+            if (!disposedRef.current && !hadProgressRef.current) {
+              mseControllerRef.current?.dispose();
+              mseControllerRef.current = null;
+              setBuffering(false);
+              setErrorMsg(
+                formatMatroskaLargeBlockError(
+                  matroskaBlockSizeRef.current,
+                  'Tiempo de espera agotado al abrir el flujo MSE',
+                ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
+              );
+            }
+          }, 18000);
+        } else {
+          watchdogTimerRef.current = setTimeout(() => {
+            if (
+              !disposedRef.current &&
+              !hadProgressRef.current &&
+              attemptStageRef.current === 0
+            ) {
+              handleFailureOrTimeout(
+                'Tiempo de espera agotado al abrir el stream.',
+              );
+            }
+          }, 12000);
+        }
       })
       .catch((err) => {
         if (!disposedRef.current) {
@@ -597,6 +742,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       if (osdTimerRef.current) {
         clearTimeout(osdTimerRef.current);
       }
+      mseControllerRef.current?.dispose();
+      mseControllerRef.current = null;
       try {
         player.removeEventListener('loadedmetadata', onLoadedMetadata);
         player.removeEventListener('canplay', onCanPlay);
@@ -615,7 +762,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       playerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeStream.id, activeStream.url, retryNonce]);
+  }, [activeStream.id, activeStream.url, retryNonce, playbackMode]);
 
   // Pause & save when Fire TV app goes to background
   useEffect(() => {
@@ -731,7 +878,14 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         Math.min(maxDur, currentTimeRef.current + deltaSec),
       );
       try {
-        player.currentTime = target;
+        if (playbackMode === 'mse-mkv' && mseControllerRef.current) {
+          const handled = mseControllerRef.current.seekTo(target);
+          if (!handled) {
+            player.currentTime = target;
+          }
+        } else {
+          player.currentTime = target;
+        }
         currentTimeRef.current = target;
         setCurrentTime(target);
       } catch {
@@ -739,7 +893,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       }
       resetOsdTimer();
     },
-    [resetOsdTimer],
+    [playbackMode, resetOsdTimer],
   );
 
   const selectAudioTrack = (track: AudioTrackItem) => {
@@ -854,7 +1008,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   variant="primary"
                   pill
                   hasTVPreferredFocus
-                  onPress={() => setActiveStream(nextAlternativeStream)}
+                  onPress={() => {
+                    matroskaBlockSizeRef.current = undefined;
+                    setPlaybackMode('direct');
+                    setActiveStream(nextAlternativeStream);
+                  }}
                 />
               ) : null}
               <FocusableButton
@@ -862,7 +1020,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 variant={nextAlternativeStream ? 'secondary' : 'primary'}
                 pill
                 hasTVPreferredFocus={!nextAlternativeStream}
-                onPress={() => setRetryNonce((n) => n + 1)}
+                onPress={() => {
+                  matroskaBlockSizeRef.current = undefined;
+                  setPlaybackMode('direct');
+                  setRetryNonce((n) => n + 1);
+                }}
               />
               <FocusableButton
                 label="Volver a los enlaces"
@@ -1215,6 +1377,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                     accessibilityHint="Cambiar a este stream"
                     hasTVPreferredFocus={active || index === 0}
                     onPress={() => {
+                      matroskaBlockSizeRef.current = undefined;
+                      setPlaybackMode('direct');
                       setActiveStream(item);
                       setActiveModal('none');
                       resetOsdTimer();
