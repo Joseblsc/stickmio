@@ -1,3 +1,4 @@
+import {getCurrentLanguage, getDefaultSubtitleLang, t} from '../i18n';
 import {
   AddonDescriptor,
   AddonManifest,
@@ -9,7 +10,9 @@ import {
 } from '../types/stremio';
 import {
   isEnglishLang,
+  isFrenchLang,
   isSpanishLang,
+  matchesPreferredLang,
   parseStreamMetadata,
 } from '../utils/format';
 import {AbortSignalLike, fetchJsonWithTimeout} from './stremioApi';
@@ -80,7 +83,7 @@ export const DEFAULT_ADDONS: AddonDescriptor[] = [
       id: 'com.linvo.cinemeta',
       version: '3.0.13',
       name: 'Cinemeta',
-      description: 'Catálogo oficial de películas y series para Stremio.',
+      description: 'Official Stremio catalog for movies and series.',
       types: ['movie', 'series'],
       idPrefixes: ['tt'],
       resources: ['catalog', 'meta'],
@@ -88,25 +91,25 @@ export const DEFAULT_ADDONS: AddonDescriptor[] = [
         {
           type: 'movie',
           id: 'top',
-          name: 'Películas populares',
+          name: 'Popular Movies',
           extra: [{name: 'search'}, {name: 'genre'}, {name: 'skip'}],
         },
         {
           type: 'series',
           id: 'top',
-          name: 'Series populares',
+          name: 'Popular Series',
           extra: [{name: 'search'}, {name: 'genre'}, {name: 'skip'}],
         },
         {
           type: 'movie',
           id: 'year',
-          name: 'Películas recientes',
+          name: 'New Movies',
           extra: [{name: 'genre'}, {name: 'skip'}],
         },
         {
           type: 'series',
           id: 'year',
-          name: 'Series recientes',
+          name: 'New Series',
           extra: [{name: 'genre'}, {name: 'skip'}],
         },
       ],
@@ -119,7 +122,7 @@ export const DEFAULT_ADDONS: AddonDescriptor[] = [
       id: 'org.stremio.opensubtitlesv3',
       version: '1.0.0',
       name: 'OpenSubtitles v3',
-      description: 'Subtítulos oficiales de OpenSubtitles v3 para Stremio.',
+      description: 'Official OpenSubtitles v3 subtitles for Stremio.',
       types: ['movie', 'series'],
       idPrefixes: ['tt'],
       resources: ['subtitles'],
@@ -131,7 +134,7 @@ export const DEFAULT_ADDONS: AddonDescriptor[] = [
 export function normalizeManifestUrl(input: string): string {
   let url = input.trim();
   if (!url) {
-    throw new Error('Introduce una URL válida de manifest.json');
+    throw new Error(t('addon.invalidManifestUrl'));
   }
   if (url.startsWith('stremio://')) {
     url = `https://${url.slice('stremio://'.length)}`;
@@ -177,7 +180,7 @@ export async function fetchAddonManifest(
     10000,
   );
   if (!manifest || !manifest.id || !manifest.name) {
-    throw new Error('El archivo no corresponde a un manifest.json de Stremio');
+    throw new Error(t('addon.invalidManifestFile'));
   }
   return {
     transportUrl,
@@ -374,7 +377,7 @@ export async function testStreamingServer(
 ): Promise<{ok: boolean; version?: string; error?: string}> {
   const normalized = normalizeStreamingServerUrl(serverUrl);
   if (!normalized) {
-    return {ok: false, error: 'Introduce una URL válida (ej. http://192.168.1.50:11470)'};
+    return {ok: false, error: t('addon.invalidServerUrl')};
   }
   try {
     const data = await fetchJsonWithTimeout<{
@@ -389,7 +392,7 @@ export async function testStreamingServer(
       error:
         err instanceof Error
           ? err.message
-          : 'No se pudo conectar con el servidor de streaming',
+          : t('addon.serverConnectFailed'),
     };
   }
 }
@@ -605,7 +608,7 @@ export async function fetchSubtitles(
   addons: AddonDescriptor[],
   type: string,
   videoId: string,
-  preferredLang = 'spa',
+  preferredLang = getDefaultSubtitleLang(getCurrentLanguage()),
 ): Promise<SubtitleItem[]> {
   const candidates = addons.filter((a) =>
     addonSupportsResource(a.manifest, 'subtitles', type, videoId),
@@ -673,18 +676,20 @@ export async function fetchSubtitles(
     });
   });
 
-  const pref = preferredLang.toLowerCase();
   const scoreLang = (lang: string): number => {
-    if (lang === pref || (pref === 'spa' && isSpanishLang(lang))) {
+    if (matchesPreferredLang(lang, preferredLang)) {
       return 0;
     }
-    if (isSpanishLang(lang)) {
+    if (isEnglishLang(lang)) {
       return 1;
     }
-    if (isEnglishLang(lang)) {
+    if (isSpanishLang(lang)) {
       return 2;
     }
-    return 3;
+    if (isFrenchLang(lang)) {
+      return 3;
+    }
+    return 4;
   };
 
   collected.sort((a, b) => {

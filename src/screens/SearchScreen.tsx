@@ -13,6 +13,8 @@ import {DEFAULT_ADDONS, fetchCatalog} from '../api/addonClient';
 import {FocusableButton} from '../components/FocusableButton';
 import {PosterCard} from '../components/PosterCard';
 import {useApp} from '../context/AppContext';
+import {TranslationKey} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {AddonDescriptor, MetaPreview} from '../types/stremio';
 
@@ -20,17 +22,18 @@ interface SearchScreenProps {
   onOpenDetail: (item: MetaPreview) => void;
 }
 
-const DISCOVER_GENRES = [
-  {label: 'Acción', value: 'Action'},
-  {label: 'Ciencia Ficción', value: 'Sci-Fi'},
-  {label: 'Comedia', value: 'Comedy'},
-  {label: 'Drama', value: 'Drama'},
-  {label: 'Suspense', value: 'Thriller'},
-  {label: 'Animación', value: 'Animation'},
+const DISCOVER_GENRES: Array<{labelKey: TranslationKey; value: string}> = [
+  {labelKey: 'genre.action', value: 'Action'},
+  {labelKey: 'genre.scifi', value: 'Sci-Fi'},
+  {labelKey: 'genre.comedy', value: 'Comedy'},
+  {labelKey: 'genre.drama', value: 'Drama'},
+  {labelKey: 'genre.thriller', value: 'Thriller'},
+  {labelKey: 'genre.animation', value: 'Animation'},
 ];
 
 export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
   const {enabledAddons} = useApp();
+  const {t} = useI18n();
   const [query, setQuery] = useState('');
   const [activeGenre, setActiveGenre] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
@@ -160,10 +163,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
     <View style={styles.root}>
       <View style={styles.headerRow}>
         <View>
-          <Text style={styles.heading}>Buscar y Descubrir</Text>
-          <Text style={styles.subheading}>
-            Busca en todos tus addons o explora por género
-          </Text>
+          <Text style={styles.heading}>{t('search.heading')}</Text>
+          <Text style={styles.subheading}>{t('search.subheading')}</Text>
         </View>
       </View>
 
@@ -171,10 +172,10 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Buscar película, serie o actor..."
+          placeholder={t('search.placeholder')}
           placeholderTextColor={COLORS.textMuted}
-          aria-label="Buscar películas y series"
-          accessibilityHint="Introduce el título que deseas buscar"
+          aria-label={t('search.ariaLabel')}
+          accessibilityHint={t('search.hint')}
           returnKeyType="search"
           editable={true}
           showSoftInputOnFocus={true}
@@ -184,7 +185,11 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
           style={[styles.input, inputFocused && styles.inputFocused]}
         />
         <FocusableButton
-          label={searching && !activeGenre ? 'Buscando...' : 'Buscar'}
+          label={
+            searching && !activeGenre
+              ? t('search.searching')
+              : t('search.button')
+          }
           variant="primary"
           pill
           hasTVPreferredFocus
@@ -192,7 +197,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
           onPress={runSearch}
         />
         <FocusableButton
-          label="Limpiar"
+          label={t('search.clear')}
           variant="ghost"
           pill
           onPress={() => {
@@ -217,7 +222,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
             return (
               <View key={g.value} style={styles.genreBtnWrap}>
                 <FocusableButton
-                  label={g.label}
+                  label={t(g.labelKey)}
                   compact
                   pill
                   active={isSelected}
@@ -239,8 +244,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
             <ActivityIndicator size="large" color={COLORS.accent} />
             <Text style={styles.infoText}>
               {activeGenre
-                ? 'Cargando catálogo por género...'
-                : 'Buscando en catálogos...'}
+                ? t('search.loadingGenre')
+                : t('search.loadingCatalogs')}
             </Text>
           </View>
         ) : null}
@@ -252,8 +257,8 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
           <View style={styles.centerBox}>
             <Text style={styles.infoText}>
               {activeGenre
-                ? 'No se encontraron títulos para este género.'
-                : `Sin resultados para «${query.trim()}».`}
+                ? t('search.emptyGenre')
+                : t('search.emptyQuery', {query: query.trim()})}
             </Text>
           </View>
         ) : null}
@@ -261,7 +266,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
         {movieResults.length > 0 ? (
           <View style={styles.rowSection}>
             <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>Películas</Text>
+              <Text style={styles.rowTitle}>{t('search.movies')}</Text>
               <Text style={styles.rowCount}>{movieResults.length}</Text>
             </View>
             <TVFocusGuideView autoFocus>
@@ -286,7 +291,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({onOpenDetail}) => {
         {seriesResults.length > 0 ? (
           <View style={styles.rowSection}>
             <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>Series</Text>
+              <Text style={styles.rowTitle}>{t('search.series')}</Text>
               <Text style={styles.rowCount}>{seriesResults.length}</Text>
             </View>
             <TVFocusGuideView autoFocus>

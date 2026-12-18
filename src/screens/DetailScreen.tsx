@@ -20,6 +20,7 @@ import {FocusableButton} from '../components/FocusableButton';
 import {GradientScrim} from '../components/GradientScrim';
 import {PlayTriangleIcon} from '../components/StremioIcons';
 import {useApp} from '../context/AppContext';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {
   MetaDetail,
@@ -67,10 +68,11 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
 }) => {
   const {enabledAddons, library, settings, isInLibrary, toggleLibraryItem} =
     useApp();
+  const {t} = useI18n();
   const [meta, setMeta] = useState<MetaDetail>({
     id,
     type,
-    name: preview?.name || 'Cargando...',
+    name: preview?.name || t('detail.loading'),
     poster: preview?.poster,
     background: preview?.background,
     logo: preview?.logo,
@@ -322,7 +324,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
         <View style={styles.leftPane}>
           <View style={styles.topNavRow}>
             <FocusableButton
-              label="← Volver"
+              label={t('detail.back')}
               variant="ghost"
               compact
               pill
@@ -331,7 +333,9 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
             {meta.type ? (
               <View style={styles.typePill}>
                 <Text style={styles.typePillText}>
-                  {meta.type === 'series' ? 'SERIE' : 'PELÍCULA'}
+                  {meta.type === 'series'
+                    ? t('home.typeSeries')
+                    : t('home.typeMovie')}
                 </Text>
               </View>
             ) : null}
@@ -383,7 +387,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
 
           {meta.cast && meta.cast.length > 0 ? (
             <Text style={styles.cast} numberOfLines={1}>
-              Reparto: {meta.cast.slice(0, 5).join(', ')}
+              {t('detail.cast', {cast: meta.cast.slice(0, 5).join(', ')})}
             </Text>
           ) : null}
 
@@ -392,8 +396,8 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
               <FocusableButton
                 label={
                   resumeOffsetSec > 10
-                    ? `▶ Reanudar (${formatTime(resumeOffsetSec)})`
-                    : '▶ Reproducir'
+                    ? t('detail.resume', {time: formatTime(resumeOffsetSec)})
+                    : t('detail.play')
                 }
                 variant="primary"
                 pill
@@ -403,7 +407,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
             ) : null}
 
             <FocusableButton
-              label={inLib ? '✓ En Biblioteca' : '+ Biblioteca'}
+              label={inLib ? t('detail.inLibrary') : t('detail.addToLibrary')}
               variant={inLib ? 'secondary' : 'ghost'}
               pill
               hasTVPreferredFocus={streams.length === 0}
@@ -411,7 +415,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
             />
 
             <FocusableButton
-              label="↻ Actualizar"
+              label={t('detail.refresh')}
               variant="ghost"
               pill
               onPress={() => targetVideoId && loadStreams(targetVideoId, true)}
@@ -428,7 +432,11 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                   {seasons.map((sNum) => (
                     <View key={`s-${sNum}`} style={styles.seasonBtnWrap}>
                       <FocusableButton
-                        label={sNum === 0 ? 'Esp.' : `T${sNum}`}
+                        label={
+                          sNum === 0
+                            ? t('detail.specials')
+                            : t('detail.seasonShort', {season: sNum})
+                        }
                         compact
                         pill
                         active={selectedSeason === sNum}
@@ -461,13 +469,16 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                   renderItem={({item: ep}) => {
                     const active = selectedEpisode?.id === ep.id;
                     const focused = focusedEpId === ep.id;
+                    const epFallback = t('detail.episodeFallback', {
+                      episode: ep.episode,
+                    });
                     return (
                       <Pressable
                         role="button"
-                        aria-label={`T${ep.season} E${ep.episode} ${
-                          ep.title || ep.name || ''
-                        }`}
-                        accessibilityHint="Seleccionar episodio para cargar streams"
+                        aria-label={`${t('detail.seasonShort', {
+                          season: ep.season,
+                        })} E${ep.episode} ${ep.title || ep.name || ''}`}
+                        accessibilityHint={t('detail.episodeSelectHint')}
                         onPress={() => setSelectedEpisode(ep)}
                         onFocus={() => setFocusedEpId(ep.id)}
                         onBlur={() =>
@@ -481,7 +492,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                         {ep.thumbnail ? (
                           <Image
                             source={{uri: ep.thumbnail}}
-                            aria-label={ep.title || `Episodio ${ep.episode}`}
+                            aria-label={ep.title || epFallback}
                             style={styles.epThumb}
                             resizeMode="cover"
                           />
@@ -494,10 +505,10 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                         )}
                         <View style={styles.epInfo}>
                           <Text style={styles.epCode}>
-                            EPISODIO {ep.episode}
+                            {t('detail.episodeLabel', {episode: ep.episode})}
                           </Text>
                           <Text style={styles.epTitle} numberOfLines={1}>
-                            {ep.title || ep.name || `Episodio ${ep.episode}`}
+                            {ep.title || ep.name || epFallback}
                           </Text>
                           {ep.overview ? (
                             <Text style={styles.epOverview} numberOfLines={1}>
@@ -518,11 +529,16 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
         <View style={styles.rightPane}>
           <View style={styles.streamsHeader}>
             <View style={styles.streamsTitleWrap}>
-              <Text style={styles.streamsHeading}>Enlaces disponibles</Text>
+              <Text style={styles.streamsHeading}>
+                {t('detail.streamsHeading')}
+              </Text>
               {selectedEpisode ? (
                 <View style={styles.epTagPill}>
                   <Text style={styles.epTagText}>
-                    T{selectedEpisode.season}:E{selectedEpisode.episode}
+                    {t('cw.seasonEpisodeTag', {
+                      season: selectedEpisode.season,
+                      episode: selectedEpisode.episode,
+                    })}
                   </Text>
                 </View>
               ) : null}
@@ -533,12 +549,18 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                 <View style={styles.loadingPill}>
                   <ActivityIndicator size="small" color={COLORS.accentBright} />
                   <Text style={styles.loadingPillText}>
-                    {pendingAddons} {pendingAddons === 1 ? 'addon' : 'addons'}...
+                    {pendingAddons}{' '}
+                    {pendingAddons === 1
+                      ? t('detail.addonSingular')
+                      : t('detail.addonPlural')}
+                    ...
                   </Text>
                 </View>
               ) : null}
               <Text style={styles.streamsCount}>
-                {filteredStreams.length} enlaces
+                {filteredStreams.length === 1
+                  ? t('detail.streamsCountSingle')
+                  : t('detail.streamsCount', {count: filteredStreams.length})}
                 {skippedP2p > 0 ? ` · ${skippedP2p} P2P` : ''}
               </Text>
             </View>
@@ -552,7 +574,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                 contentContainerStyle={styles.addonFilterScroll}>
                 <View style={styles.filterBtnWrap}>
                   <FocusableButton
-                    label={`Todos (${streams.length})`}
+                    label={t('detail.allStreams', {count: streams.length})}
                     compact
                     pill
                     active={selectedAddonFilter === 'all'}
@@ -582,22 +604,21 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
             <View style={styles.loadingStreamsBox}>
               <ActivityIndicator size="large" color={COLORS.accent} />
               <Text style={styles.loadingStreamsTitle}>
-                Buscando enlaces en tus addons...
+                {t('detail.loadingStreamsTitle')}
               </Text>
               <Text style={styles.loadingStreamsSub}>
-                Los resultados irán apareciendo al instante conforme responda
-                cada addon.
+                {t('detail.loadingStreamsSub')}
               </Text>
             </View>
           ) : filteredStreams.length === 0 ? (
             <View style={styles.emptyStreams}>
               <Text style={styles.emptyStreamsTitle}>
-                No hay enlaces reproducibles
+                {t('detail.emptyStreamsTitle')}
               </Text>
               <Text style={styles.emptyStreamsSub}>
                 {skippedP2p > 0
-                  ? `Se omitieron ${skippedP2p} torrents P2P porque no tienes un addon Debrid ni una URL de Stremio Streaming Server configurada en Ajustes.`
-                  : 'Ningún addon de streams devolvió resultados. Configura un addon Debrid (Torrentio/TorBox) o añade un Servidor Stremio en Ajustes.'}
+                  ? t('detail.emptyStreamsSkippedP2p', {count: skippedP2p})
+                  : t('detail.emptyStreamsNone')}
               </Text>
             </View>
           ) : (
@@ -617,7 +638,7 @@ export const DetailScreen: React.FC<DetailScreenProps> = ({
                     <Pressable
                       role="button"
                       aria-label={`${stream.addonName} ${stream.resolution || ''} ${stream.title}`}
-                      accessibilityHint="Reproducir este enlace"
+                      accessibilityHint={t('detail.playStreamHint')}
                       onPress={() => launchStream(stream)}
                       onFocus={() => setFocusedStreamId(stream.id)}
                       onBlur={() =>

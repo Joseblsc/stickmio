@@ -13,6 +13,7 @@ import {
 import {Sidebar} from './components/Sidebar';
 import {StremioLogoMark} from './components/StremioIcons';
 import {AppProvider, useApp} from './context/AppContext';
+import {useI18n} from './i18n/useI18n';
 import {AccountScreen} from './screens/AccountScreen';
 import {AddonsScreen} from './screens/AddonsScreen';
 import {DetailScreen} from './screens/DetailScreen';
@@ -26,6 +27,7 @@ import {MainTab, MetaPreview, Route} from './types/stremio';
 
 const AppShell: React.FC = () => {
   const {ready, session} = useApp();
+  const {t} = useI18n();
   const [route, setRoute] = useState<Route>({name: 'login'});
   const [lastTab, setLastTab] = useState<MainTab>('home');
 
@@ -79,7 +81,7 @@ const AppShell: React.FC = () => {
           color={COLORS.accent}
           style={styles.splashSpinner}
         />
-        <Text style={styles.splashText}>Iniciando Stremio Vega...</Text>
+        <Text style={styles.splashText}>{t('app.loading')}</Text>
       </View>
     );
   }

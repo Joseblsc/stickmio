@@ -1,4 +1,5 @@
 import AsyncStorage from '@amazon-devices/react-native-async-storage__async-storage';
+import {detectDefaultLanguage, getDefaultSubtitleLang} from '../i18n';
 import {
   AddonDescriptor,
   AppSettings,
@@ -14,8 +15,11 @@ const KEYS = {
   SETTINGS: '@vegastremio:settings',
 } as const;
 
+const defaultLang = detectDefaultLanguage();
+
 export const DEFAULT_SETTINGS: AppSettings = {
-  preferredSubLang: 'spa',
+  language: 'auto',
+  preferredSubLang: getDefaultSubtitleLang(defaultLang),
   subtitleSize: 'medium',
   streamingServerUrl: '',
 };

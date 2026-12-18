@@ -173,7 +173,11 @@ export interface LibraryItem {
   year?: string;
 }
 
+export type AppLanguage = 'en' | 'es' | 'fr';
+export type AppLanguageSetting = 'auto' | AppLanguage;
+
 export interface AppSettings {
+  language: AppLanguageSetting;
   preferredSubLang: string;
   subtitleSize: 'small' | 'medium' | 'large';
   streamingServerUrl?: string;

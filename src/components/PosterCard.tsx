@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MetaPreview} from '../types/stremio';
 import {PlayTriangleIcon} from './StremioIcons';
@@ -25,6 +26,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   width = s(186),
   height = s(278),
 }) => {
+  const {t} = useI18n();
   const [focused, setFocused] = useState(false);
   const isContinueWatching = typeof progressRatio === 'number' && progressRatio > 0;
 
@@ -33,7 +35,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
       <Pressable
         role="button"
         aria-label={item.name}
-        accessibilityHint={`Abrir detalles de ${item.name}`}
+        accessibilityHint={t('poster.openDetailsHint', {name: item.name})}
         hasTVPreferredFocus={hasTVPreferredFocus}
         onPress={onPress}
         onFocus={() => {

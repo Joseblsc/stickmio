@@ -116,8 +116,10 @@ Segunda línea`;
     expect(isInContinueWatching(nextEpSeries)).toBe(true);
 
     expect(msToSec(224094)).toBe(224);
-    expect(formatContinueWatchingBadge(tempHistoryMovie)).toBe('3:44');
-    expect(formatContinueWatchingBadge(nextEpSeries)).toBe('T2:E6 · Sig.');
+    expect(formatContinueWatchingBadge(tempHistoryMovie, 'es')).toBe('3:44');
+    expect(formatContinueWatchingBadge(nextEpSeries, 'es')).toBe('T2:E6 · Sig.');
+    expect(formatContinueWatchingBadge(nextEpSeries, 'en')).toBe('S2:E6 · Next');
+    expect(formatContinueWatchingBadge(nextEpSeries, 'fr')).toBe('S2:E6 · Suiv.');
 
     const list = getContinueWatchingItems([
       tempHistoryMovie,

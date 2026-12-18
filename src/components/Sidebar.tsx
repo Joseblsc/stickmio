@@ -2,6 +2,8 @@ import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {useApp} from '../context/AppContext';
+import {TranslationKey} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MainTab} from '../types/stremio';
 import {NavIcon, StremioLogoMark} from './StremioIcons';
@@ -11,12 +13,12 @@ interface SidebarProps {
   onSelectTab: (tab: MainTab) => void;
 }
 
-const NAV_ITEMS: Array<{id: MainTab; label: string}> = [
-  {id: 'home', label: 'Inicio'},
-  {id: 'search', label: 'Descubrir'},
-  {id: 'library', label: 'Biblioteca'},
-  {id: 'addons', label: 'Addons'},
-  {id: 'account', label: 'Ajustes'},
+const NAV_ITEMS: Array<{id: MainTab; labelKey: TranslationKey}> = [
+  {id: 'home', labelKey: 'nav.home'},
+  {id: 'search', labelKey: 'nav.search'},
+  {id: 'library', labelKey: 'nav.library'},
+  {id: 'addons', labelKey: 'nav.addons'},
+  {id: 'account', labelKey: 'nav.account'},
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -24,11 +26,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
 }) => {
   const {session} = useApp();
+  const {t} = useI18n();
   const [focusedTab, setFocusedTab] = useState<MainTab | null>(null);
   const expanded = focusedTab !== null;
 
   const userInitial = session?.isGuest
-    ? 'I'
+    ? t('nav.guestInitial')
     : (session?.user?.email?.trim()[0] || 'S').toUpperCase();
 
   return (
@@ -50,12 +53,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           const isFocused = focusedTab === item.id;
+          const label = t(item.labelKey);
           return (
             <Pressable
               key={item.id}
               role="button"
-              aria-label={item.label}
-              accessibilityHint={`Ir a ${item.label}`}
+              aria-label={label}
+              accessibilityHint={t('nav.goToHint', {label})}
               onPress={() => onSelectTab(item.id)}
               onFocus={() => setFocusedTab(item.id)}
               onBlur={() =>
@@ -78,7 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     styles.navLabel,
                     (isActive || isFocused) && styles.navTextActive,
                   ]}>
-                  {item.label}
+                  {label}
                 </Text>
               ) : null}
             </Pressable>
@@ -94,8 +98,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <View style={styles.footerInfo}>
             <Text style={styles.footerTitle} numberOfLines={1}>
               {session?.isGuest
-                ? 'Modo invitado'
-                : session?.user?.email || 'Sin sesión'}
+                ? t('nav.guestMode')
+                : session?.user?.email || t('nav.noSession')}
             </Text>
             <Text style={styles.footerSub}>Vega OS</Text>
           </View>

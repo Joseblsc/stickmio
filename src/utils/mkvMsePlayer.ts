@@ -3,6 +3,7 @@ import {
   SourceBuffer,
   VideoPlayer,
 } from '@amazon-devices/react-native-w3cmedia';
+import {t} from '../i18n';
 import {
   EBML_ID_CLUSTER,
   fetchByteRangeXhr,
@@ -171,7 +172,7 @@ export async function attachStrippedMkvMse(params: {
   const waitForUpdateEnd = (sb: SourceBuffer): Promise<void> =>
     new Promise((resolve, reject) => {
       if (disposed) {
-        reject(new Error('Reproducción cancelada.'));
+        reject(new Error(t('mkv.mseCancelled')));
         return;
       }
       if (!sb.updating) {
@@ -184,7 +185,7 @@ export async function attachStrippedMkvMse(params: {
       };
       const onErr = () => {
         cleanup();
-        reject(new Error('Error escribiendo datos en el búfer MSE.'));
+        reject(new Error(t('mkv.mseBufferWriteError')));
       };
       const cleanup = () => {
         sb.removeEventListener('updateend', onEnd);
@@ -272,7 +273,7 @@ export async function attachStrippedMkvMse(params: {
         reject(
           err instanceof Error
             ? err
-            : new Error('No se pudo vincular MediaSource al reproductor.'),
+            : new Error(t('mkv.mseAttachError')),
         );
         return;
       }
@@ -414,7 +415,7 @@ export async function attachStrippedMkvMse(params: {
         }
         const hdr = readEbmlElementHeader(chunk, pos);
         if (!hdr) {
-          throw new Error('Estructura Matroska inválida al leer clusters.');
+          throw new Error(t('mkv.mseInvalidCluster'));
         }
 
         if (hdr.id === EBML_ID_CLUSTER) {
@@ -480,7 +481,7 @@ export async function attachStrippedMkvMse(params: {
     streamMeta = prepared;
     cuePoints = prepared.cuePoints;
 
-    onStatus?.('Abriendo flujo MSE sin adjuntos...');
+    onStatus?.(t('mkv.mseOpening'));
     const mediaSource = new MediaSource();
     activeMediaSource = mediaSource;
     await waitForSourceOpen(mediaSource);
@@ -502,7 +503,7 @@ export async function attachStrippedMkvMse(params: {
     }
 
     if (!chosenSb) {
-      throw new Error('Vega OS no soporta MSE Matroska para este códec.');
+      throw new Error(t('mkv.mseUnsupportedCodec'));
     }
 
     activeSourceBuffer = chosenSb;
@@ -541,7 +542,7 @@ export async function attachStrippedMkvMse(params: {
         const msg =
           err instanceof Error
             ? err.message
-            : 'Error transmitiendo segmentos MKV.';
+            : t('mkv.mseStreamingError');
         dispose();
         onError(msg);
       }

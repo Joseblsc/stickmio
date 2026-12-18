@@ -1,3 +1,6 @@
+import {getCurrentLanguage} from '../i18n';
+import {AppLanguage} from '../types/stremio';
+
 export function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) {
     return '0:00';
@@ -13,55 +16,145 @@ export function formatTime(seconds: number): string {
   return `${mins}:${pad(secs)}`;
 }
 
-const LANG_MAP: Record<string, string> = {
-  spa: 'Español',
-  es: 'Español',
-  esp: 'Español',
-  'es-es': 'Español (España)',
-  'es-419': 'Español Latino',
-  lat: 'Español Latino',
-  eng: 'Inglés',
-  en: 'Inglés',
-  'en-us': 'Inglés (US)',
-  'en-gb': 'Inglés (UK)',
-  por: 'Portugués',
-  pob: 'Portugués (BR)',
-  pt: 'Portugués',
-  fre: 'Francés',
-  fra: 'Francés',
-  fr: 'Francés',
-  ger: 'Alemán',
-  deu: 'Alemán',
-  de: 'Alemán',
-  ita: 'Italiano',
-  it: 'Italiano',
-  jpn: 'Japonés',
-  ja: 'Japonés',
-  kor: 'Coreano',
-  ko: 'Coreano',
-  rus: 'Ruso',
-  ru: 'Ruso',
-  dut: 'Neerlandés',
-  nld: 'Neerlandés',
-  pol: 'Polaco',
-  tur: 'Turco',
-  ara: 'Árabe',
-  chi: 'Chino',
-  zho: 'Chino',
-  cat: 'Catalán',
-  ca: 'Catalán',
-  glg: 'Gallego',
-  baq: 'Euskera',
-  eus: 'Euskera',
-  und: 'Desconocido',
+const LANG_MAPS: Record<AppLanguage, Record<string, string>> = {
+  en: {
+    spa: 'Spanish',
+    es: 'Spanish',
+    esp: 'Spanish',
+    'es-es': 'Spanish (Spain)',
+    'es-419': 'Spanish (Latin America)',
+    lat: 'Spanish (Latin America)',
+    eng: 'English',
+    en: 'English',
+    'en-us': 'English (US)',
+    'en-gb': 'English (UK)',
+    por: 'Portuguese',
+    pob: 'Portuguese (BR)',
+    pt: 'Portuguese',
+    fre: 'French',
+    fra: 'French',
+    fr: 'French',
+    ger: 'German',
+    deu: 'German',
+    de: 'German',
+    ita: 'Italian',
+    it: 'Italian',
+    jpn: 'Japanese',
+    ja: 'Japanese',
+    kor: 'Korean',
+    ko: 'Korean',
+    rus: 'Russian',
+    ru: 'Russian',
+    dut: 'Dutch',
+    nld: 'Dutch',
+    pol: 'Polish',
+    tur: 'Turkish',
+    ara: 'Arabic',
+    chi: 'Chinese',
+    zho: 'Chinese',
+    cat: 'Catalan',
+    ca: 'Catalan',
+    glg: 'Galician',
+    baq: 'Basque',
+    eus: 'Basque',
+    und: 'Unknown',
+  },
+  es: {
+    spa: 'Español',
+    es: 'Español',
+    esp: 'Español',
+    'es-es': 'Español (España)',
+    'es-419': 'Español Latino',
+    lat: 'Español Latino',
+    eng: 'Inglés',
+    en: 'Inglés',
+    'en-us': 'Inglés (US)',
+    'en-gb': 'Inglés (UK)',
+    por: 'Portugués',
+    pob: 'Portugués (BR)',
+    pt: 'Portugués',
+    fre: 'Francés',
+    fra: 'Francés',
+    fr: 'Francés',
+    ger: 'Alemán',
+    deu: 'Alemán',
+    de: 'Alemán',
+    ita: 'Italiano',
+    it: 'Italiano',
+    jpn: 'Japonés',
+    ja: 'Japonés',
+    kor: 'Coreano',
+    ko: 'Coreano',
+    rus: 'Ruso',
+    ru: 'Ruso',
+    dut: 'Neerlandés',
+    nld: 'Neerlandés',
+    pol: 'Polaco',
+    tur: 'Turco',
+    ara: 'Árabe',
+    chi: 'Chino',
+    zho: 'Chino',
+    cat: 'Catalán',
+    ca: 'Catalán',
+    glg: 'Gallego',
+    baq: 'Euskera',
+    eus: 'Euskera',
+    und: 'Desconocido',
+  },
+  fr: {
+    spa: 'Espagnol',
+    es: 'Espagnol',
+    esp: 'Espagnol',
+    'es-es': 'Espagnol (Espagne)',
+    'es-419': 'Espagnol (Amérique latine)',
+    lat: 'Espagnol (Amérique latine)',
+    eng: 'Anglais',
+    en: 'Anglais',
+    'en-us': 'Anglais (US)',
+    'en-gb': 'Anglais (UK)',
+    por: 'Portugais',
+    pob: 'Portugais (BR)',
+    pt: 'Portugais',
+    fre: 'Français',
+    fra: 'Français',
+    fr: 'Français',
+    ger: 'Allemand',
+    deu: 'Allemand',
+    de: 'Allemand',
+    ita: 'Italien',
+    it: 'Italien',
+    jpn: 'Japonais',
+    ja: 'Japonais',
+    kor: 'Coréen',
+    ko: 'Coréen',
+    rus: 'Russe',
+    ru: 'Russe',
+    dut: 'Néerlandais',
+    nld: 'Néerlandais',
+    pol: 'Polonais',
+    tur: 'Turc',
+    ara: 'Arabe',
+    chi: 'Chinois',
+    zho: 'Chinois',
+    cat: 'Catalan',
+    ca: 'Catalan',
+    glg: 'Galicien',
+    baq: 'Basque',
+    eus: 'Basque',
+    und: 'Inconnu',
+  },
 };
 
-export function getLanguageName(code?: string): string {
+export function getLanguageName(
+  code?: string,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
+  const dict = LANG_MAPS[lang] || LANG_MAPS.en;
   if (!code) {
-    return 'Desconocido';
+    return dict.und;
   }
   const normalized = code.trim().toLowerCase();
-  return LANG_MAP[normalized] || code.toUpperCase();
+  return dict[normalized] || code.toUpperCase();
 }
 
 export function isSpanishLang(code?: string): boolean {
@@ -78,6 +171,43 @@ export function isSpanishLang(code?: string): boolean {
 export function isEnglishLang(code?: string): boolean {
   const c = (code || '').trim().toLowerCase();
   return c === 'eng' || c === 'en' || c.startsWith('en-');
+}
+
+export function isFrenchLang(code?: string): boolean {
+  const c = (code || '').trim().toLowerCase();
+  return c === 'fre' || c === 'fra' || c === 'fr' || c.startsWith('fr-');
+}
+
+export function isPortugueseLang(code?: string): boolean {
+  const c = (code || '').trim().toLowerCase();
+  return c === 'por' || c === 'pob' || c === 'pt' || c.startsWith('pt-');
+}
+
+export function matchesPreferredLang(
+  code: string | undefined,
+  preferred: string,
+): boolean {
+  const c = (code || '').trim().toLowerCase();
+  const pref = preferred.trim().toLowerCase();
+  if (!c || !pref) {
+    return false;
+  }
+  if (c === pref) {
+    return true;
+  }
+  if (isSpanishLang(pref)) {
+    return isSpanishLang(c);
+  }
+  if (isEnglishLang(pref)) {
+    return isEnglishLang(c);
+  }
+  if (isFrenchLang(pref)) {
+    return isFrenchLang(c);
+  }
+  if (isPortugueseLang(pref)) {
+    return isPortugueseLang(c);
+  }
+  return false;
 }
 
 export interface ParsedStreamMetadata {

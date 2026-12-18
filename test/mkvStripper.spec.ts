@@ -248,15 +248,24 @@ describe('mkvStripper', () => {
     expect(parseMatroskaLargeBlockError(undefined)).toEqual({matched: false});
   });
 
-  it('formats human-readable Spanish Matroska large-block errors', () => {
-    const msg = formatMatroskaLargeBlockError(45230845, 'HTTP 200 sin Range');
-    expect(msg).toContain('43.1 MB');
-    expect(msg).toContain('15 MB');
-    expect(msg).toContain('HTTP 200 sin Range');
+  it('formats localized Matroska large-block errors in en, es, and fr', () => {
+    const esMsg = formatMatroskaLargeBlockError(
+      45230845,
+      'HTTP 200 sin Range',
+      'es',
+    );
+    expect(esMsg).toContain('43.1 MB');
+    expect(esMsg).toContain('15 MB');
+    expect(esMsg).toContain('HTTP 200 sin Range');
 
-    const basic = formatMatroskaLargeBlockError();
-    expect(basic).toContain('15 MB');
-    expect(basic).toContain('Prueba otro stream.');
+    const enBasic = formatMatroskaLargeBlockError(undefined, undefined, 'en');
+    expect(enBasic).toContain('15 MB');
+    expect(enBasic).toContain('Try another stream.');
+
+    const frBasic = formatMatroskaLargeBlockError(45230845, undefined, 'fr');
+    expect(frBasic).toContain('43.1 MB');
+    expect(frBasic).toContain('15 Mo');
+    expect(frBasic).toContain('Essayez un autre flux.');
   });
 
   it('reads EBML IDs and 1-8 byte VINT sizes including >4 GB and unknown sentinel', () => {

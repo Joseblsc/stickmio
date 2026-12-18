@@ -1,4 +1,6 @@
 import {AbortSignalLike} from '../api/stremioApi';
+import {getCurrentLanguage, t, translate} from '../i18n';
+import {AppLanguage} from '../types/stremio';
 
 export const EBML_ID_HEADER = 0x1a45dfa3;
 export const EBML_ID_SEGMENT = 0x18538067;
@@ -108,6 +110,7 @@ export function parseMatroskaLargeBlockError(
 export function formatMatroskaLargeBlockError(
   blockSizeBytes?: number,
   fallbackReason?: string,
+  lang: AppLanguage = getCurrentLanguage(),
 ): string {
   const sizeText =
     typeof blockSizeBytes === 'number' &&
@@ -115,13 +118,14 @@ export function formatMatroskaLargeBlockError(
     blockSizeBytes > 0
       ? ` (${(blockSizeBytes / (1024 * 1024)).toFixed(1)} MB)`
       : '';
-  const base =
-    `Este archivo MKV contiene un bloque interno demasiado grande${sizeText} ` +
-    '(normalmente fuentes o adjuntos incrustados) que supera el límite de 15 MB del demuxer Matroska de Vega OS.';
+  const base = translate(lang, 'mkv.largeBlockBase', {sizeText});
   if (fallbackReason) {
-    return `${base} La recuperación automática no pudo reproducirlo (${fallbackReason}). Prueba otro stream.`;
+    return translate(lang, 'mkv.largeBlockFallback', {
+      base,
+      reason: fallbackReason,
+    });
   }
-  return `${base} Prueba otro stream.`;
+  return translate(lang, 'mkv.largeBlockRetry', {base});
 }
 
 export function readEbmlId(
@@ -650,26 +654,26 @@ export async function inspectAndPrepareMkvStream(
     options.signal,
   );
 
-  options.onStatus?.('Analizando cabecera MKV...');
+  options.onStatus?.(t('mkv.statusAnalyzingHeader'));
 
   const headBytes = await reader.readBytes(0, 64);
   const ebmlHdr = readEbmlElementHeader(headBytes, 0);
   if (!ebmlHdr || ebmlHdr.id !== EBML_ID_HEADER || ebmlHdr.unknownSize) {
-    throw new Error('El stream no tiene una cabecera EBML/MKV válida.');
+    throw new Error(t('mkv.errInvalidEbmlHeader'));
   }
   if (ebmlHdr.dataSize > 64 * 1024) {
-    throw new Error('Cabecera EBML demasiado grande.');
+    throw new Error(t('mkv.errEbmlTooLarge'));
   }
   const ebmlTotal = ebmlHdr.headerLength + ebmlHdr.dataSize;
   const ebmlHeaderBytes = new Uint8Array(await reader.readBytes(0, ebmlTotal));
   if (ebmlHeaderBytes.length < ebmlTotal) {
-    throw new Error('No se pudo leer la cabecera EBML completa.');
+    throw new Error(t('mkv.errIncompleteEbml'));
   }
 
   const segProbe = await reader.readBytes(ebmlTotal, 16);
   const segHdr = readEbmlElementHeader(segProbe, 0);
   if (!segHdr || segHdr.id !== EBML_ID_SEGMENT) {
-    throw new Error('No se encontró el segmento Matroska principal.');
+    throw new Error(t('mkv.errMissingSegment'));
   }
   const segmentDataStart = ebmlTotal + segHdr.headerLength;
 
@@ -706,7 +710,7 @@ export async function inspectAndPrepareMkvStream(
 
     if (hdr.unknownSize) {
       throw new Error(
-        `Elemento Matroska 0x${hdr.id.toString(16)} con tamaño desconocido antes de los clusters.`,
+        t('mkv.errUnknownElement', {id: hdr.id.toString(16)}),
       );
     }
 
@@ -714,13 +718,13 @@ export async function inspectAndPrepareMkvStream(
 
     if (hdr.id === EBML_ID_INFO) {
       if (hdr.dataSize > MAX_INFO_TRACKS_BYTES) {
-        throw new Error('Elemento Info Matroska demasiado grande.');
+        throw new Error(t('mkv.errInfoTooLarge'));
       }
       const bytes = await reader.readBytes(cursor, totalLen);
       infoBytes = new Uint8Array(bytes);
     } else if (hdr.id === EBML_ID_TRACKS) {
       if (hdr.dataSize > MAX_INFO_TRACKS_BYTES) {
-        throw new Error('Elemento Tracks Matroska demasiado grande.');
+        throw new Error(t('mkv.errTracksTooLarge'));
       }
       const bytes = await reader.readBytes(cursor, totalLen);
       tracksBytes = new Uint8Array(bytes);
@@ -749,7 +753,7 @@ export async function inspectAndPrepareMkvStream(
       }
       if (hdr.dataSize > 1024 * 1024) {
         const mb = (hdr.dataSize / (1024 * 1024)).toFixed(1);
-        options.onStatus?.(`Omitiendo bloque adjunto (${mb} MB)...`);
+        options.onStatus?.(t('mkv.statusSkippingBlock', {mb}));
       }
     }
 
@@ -780,15 +784,15 @@ export async function inspectAndPrepareMkvStream(
   }
 
   if (!infoBytes || !tracksBytes) {
-    throw new Error('No se encontraron las pistas de vídeo/audio en el MKV.');
+    throw new Error(t('mkv.errMissingTracks'));
   }
   if (firstClusterOffset === null) {
-    throw new Error('No se encontraron segmentos de vídeo (Clusters) en el MKV.');
+    throw new Error(t('mkv.errMissingClusters'));
   }
 
   const fileSize = knownFileSize();
   if (fileSize === null || fileSize <= firstClusterOffset) {
-    throw new Error('El servidor no informó el tamaño total del archivo.');
+    throw new Error(t('mkv.errMissingFileSize'));
   }
 
   const {timestampScale, durationSec} = parseMkvInfoDuration(infoBytes);
@@ -873,7 +877,7 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
 ) => {
   return new Promise<ByteRangeResult>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new Error('Operación cancelada.'));
+      reject(new Error(t('mkv.errAborted')));
       return;
     }
 
@@ -882,7 +886,7 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
         ? (XMLHttpRequest as unknown as new () => XhrLike)
         : undefined;
     if (!XhrCtor) {
-      reject(new Error('XMLHttpRequest no está disponible en este entorno.'));
+      reject(new Error(t('mkv.errNoXhr')));
       return;
     }
 
@@ -915,7 +919,7 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
       } catch {
         // Ignore abort errors.
       }
-      fail(new Error('Operación cancelada.'));
+      fail(new Error(t('mkv.errAborted')));
     };
 
     if (signal) {
@@ -946,8 +950,8 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
         fail(
           new Error(
             statusCode === 200
-              ? 'El servidor no soporta peticiones HTTP Range (devolvió 200).'
-              : `El servidor respondió HTTP ${statusCode} al leer rango.`,
+              ? t('mkv.errNoRangeSupport')
+              : t('mkv.errHttpRange', {status: statusCode}),
           ),
         );
       }
@@ -958,12 +962,12 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
         return;
       }
       if (xhr.status !== 206) {
-        fail(new Error(`El servidor respondió HTTP ${xhr.status} al leer rango.`));
+        fail(new Error(t('mkv.errHttpRange', {status: xhr.status})));
         return;
       }
       const resp = xhr.response;
       if (!(resp instanceof ArrayBuffer)) {
-        fail(new Error('La respuesta del rango no devolvió datos binarios.'));
+        fail(new Error(t('mkv.errNonBinaryRange')));
         return;
       }
       settled = true;
@@ -979,12 +983,12 @@ export const fetchByteRangeXhr: ByteRangeFetcher = (
     };
 
     xhr.onerror = () => {
-      fail(new Error('Error de red al descargar rango de vídeo.'));
+      fail(new Error(t('mkv.errNetworkRange')));
     };
 
     xhr.onabort = () => {
       if (!abortedByNonPartial) {
-        fail(new Error('Operación cancelada.'));
+        fail(new Error(t('mkv.errAborted')));
       }
     };
 

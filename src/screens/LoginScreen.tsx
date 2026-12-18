@@ -12,38 +12,72 @@ import {createQrLink, pollQrLink, QrLinkCreateResult} from '../api/stremioApi';
 import {FocusableButton} from '../components/FocusableButton';
 import {StremioLogoMark} from '../components/StremioIcons';
 import {useApp} from '../context/AppContext';
+import {
+  detectDefaultLanguage,
+  getLanguageNativeLabel,
+  SUPPORTED_LANGUAGES,
+  TranslationKey,
+} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 
 interface LoginScreenProps {
   onSuccess: () => void;
 }
 
+type QrStatusKey =
+  | 'generating'
+  | 'connecting'
+  | 'waiting'
+  | 'error'
+  | 'linked';
+
+type ErrorState = {key: TranslationKey} | {raw: string} | null;
+
+const QR_STATUS_KEYS: Record<QrStatusKey, TranslationKey> = {
+  generating: 'login.qrGenerating',
+  connecting: 'login.qrConnecting',
+  waiting: 'login.qrWaiting',
+  error: 'login.qrErrorStatus',
+  linked: 'login.qrLinked',
+};
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
   const {loginWithAuthKey, loginWithCredentials, loginAsGuest} = useApp();
+  const {languageSetting, setLanguage, t} = useI18n();
+  const autoLangName = t('account.languageAuto', {
+    lang: getLanguageNativeLabel(detectDefaultLanguage()),
+  });
   const [mode, setMode] = useState<'qr' | 'email'>('qr');
   const [qr, setQr] = useState<QrLinkCreateResult | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
-  const [qrStatus, setQrStatus] = useState('Generando código QR...');
+  const [qrStatusKey, setQrStatusKey] = useState<QrStatusKey>('generating');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailFocused, setEmailFocused] = useState(false);
   const [passFocused, setPassFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<ErrorState>(null);
+
+  const errorText = errorState
+    ? 'key' in errorState
+      ? t(errorState.key)
+      : errorState.raw
+    : null;
 
   const generateQr = useCallback(async () => {
     setQrLoading(true);
-    setError(null);
-    setQrStatus('Conectando con link.stremio.com...');
+    setErrorState(null);
+    setQrStatusKey('connecting');
     try {
       const result = await createQrLink();
       setQr(result);
-      setQrStatus('Esperando autorización desde tu móvil o PC...');
+      setQrStatusKey('waiting');
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'No se pudo generar el código QR',
+      setErrorState(
+        err instanceof Error ? {raw: err.message} : {key: 'login.qrCreateError'},
       );
-      setQrStatus('Error al generar código QR');
+      setQrStatusKey('error');
     } finally {
       setQrLoading(false);
     }
@@ -68,7 +102,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
         const res = await pollQrLink(qr.code);
         if (res.status === 'linked' && !cancelled) {
           clearInterval(interval);
-          setQrStatus('¡Cuenta vinculada! Sincronizando...');
+          setQrStatusKey('linked');
           setSubmitting(true);
           try {
             await loginWithAuthKey(res.authKey);
@@ -77,10 +111,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
             }
           } catch (err) {
             if (!cancelled) {
-              setError(
+              setErrorState(
                 err instanceof Error
-                  ? err.message
-                  : 'Error al iniciar sesión con QR',
+                  ? {raw: err.message}
+                  : {key: 'login.qrLoginError'},
               );
               setSubmitting(false);
             }
@@ -106,19 +140,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
 
   const handleEmailLogin = async () => {
     if (!email.trim() || !password) {
-      setError('Introduce tu correo y contraseña de Stremio.');
+      setErrorState({key: 'login.missingCredentials'});
       return;
     }
-    setError(null);
+    setErrorState(null);
     setSubmitting(true);
     try {
       await loginWithCredentials(email, password);
       onSuccess();
     } catch (err) {
-      setError(
+      setErrorState(
         err instanceof Error
-          ? err.message
-          : 'Credenciales incorrectas o error de red',
+          ? {raw: err.message}
+          : {key: 'login.invalidCredentials'},
       );
     } finally {
       setSubmitting(false);
@@ -135,39 +169,66 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <StremioLogoMark size={s(58)} />
-        <View>
-          <Text style={styles.title}>Stremio para Vega OS</Text>
-          <Text style={styles.subtitle}>
-            Libertad para ver tus catálogos y addons en Fire TV
-          </Text>
+        <View style={styles.brandRow}>
+          <StremioLogoMark size={s(58)} />
+          <View>
+            <Text style={styles.title}>{t('login.title')}</Text>
+            <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
+          </View>
         </View>
+
+        <TVFocusGuideView autoFocus style={styles.langRow}>
+          <FocusableButton
+            label={t('login.languageAutoShort')}
+            compact
+            pill
+            active={languageSetting === 'auto'}
+            variant={languageSetting === 'auto' ? 'primary' : 'ghost'}
+            accessibilityHint={t('login.languageHint', {lang: autoLangName})}
+            onPress={() => setLanguage('auto')}
+          />
+          {SUPPORTED_LANGUAGES.map((lang) => {
+            const active = languageSetting === lang.code;
+            return (
+              <FocusableButton
+                key={lang.code}
+                label={lang.label}
+                compact
+                pill
+                active={active}
+                variant={active ? 'primary' : 'ghost'}
+                accessibilityHint={t('login.languageHint', {lang: lang.label})}
+                onPress={() => setLanguage(lang.code)}
+              />
+            );
+          })}
+        </TVFocusGuideView>
       </View>
 
       <TVFocusGuideView autoFocus style={styles.modeRow}>
         <FocusableButton
-          label="Código QR (Recomendado)"
+          label={t('login.modeQr')}
           pill
           active={mode === 'qr'}
           variant={mode === 'qr' ? 'primary' : 'ghost'}
           hasTVPreferredFocus={mode === 'qr'}
           onPress={() => {
-            setError(null);
+            setErrorState(null);
             setMode('qr');
           }}
         />
         <FocusableButton
-          label="Correo y contraseña"
+          label={t('login.modeEmail')}
           pill
           active={mode === 'email'}
           variant={mode === 'email' ? 'primary' : 'ghost'}
           onPress={() => {
-            setError(null);
+            setErrorState(null);
             setMode('email');
           }}
         />
         <FocusableButton
-          label="Continuar como invitado"
+          label={t('login.modeGuest')}
           pill
           variant="ghost"
           disabled={submitting}
@@ -175,9 +236,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
         />
       </TVFocusGuideView>
 
-      {error ? (
+      {errorText ? (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text style={styles.errorText}>{errorText}</Text>
         </View>
       ) : null}
 
@@ -190,7 +251,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
               ) : (
                 <Image
                   source={{uri: qr.qrcode}}
-                  aria-label="Código QR de vinculación de Stremio"
+                  aria-label={t('login.qrImageLabel')}
                   style={styles.qrImage}
                   resizeMode="contain"
                 />
@@ -199,16 +260,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
           </View>
 
           <View style={styles.qrRight}>
-            <Text style={styles.cardHeading}>Vincula tu cuenta Stremio</Text>
-            <Text style={styles.stepText}>
-              1. Escanea el código QR con tu móvil o entra en:
-            </Text>
+            <Text style={styles.cardHeading}>{t('login.qrHeading')}</Text>
+            <Text style={styles.stepText}>{t('login.qrStep1')}</Text>
             <Text style={styles.linkText}>
               {qr?.link || 'https://link.stremio.com'}
             </Text>
-            <Text style={styles.stepText}>
-              2. O introduce este código de vinculación:
-            </Text>
+            <Text style={styles.stepText}>{t('login.qrStep2')}</Text>
             <View style={styles.codePill}>
               <Text style={styles.codeText}>
                 {qr?.code ? qr.code.split('').join('  ') : '-  -  -  -'}
@@ -217,12 +274,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
 
             <View style={styles.statusRow}>
               <ActivityIndicator size="small" color={COLORS.accentBright} />
-              <Text style={styles.statusText}>{qrStatus}</Text>
+              <Text style={styles.statusText}>
+                {t(QR_STATUS_KEYS[qrStatusKey])}
+              </Text>
             </View>
 
             <View style={styles.qrActions}>
               <FocusableButton
-                label="Generar nuevo código"
+                label={t('login.qrGenerateNew')}
                 variant="secondary"
                 pill
                 disabled={qrLoading || submitting}
@@ -233,15 +292,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
         </View>
       ) : (
         <View style={styles.emailCard}>
-          <Text style={styles.cardHeading}>Iniciar sesión con Stremio</Text>
-          <Text style={styles.inputLabel}>Correo electrónico</Text>
+          <Text style={styles.cardHeading}>{t('login.emailHeading')}</Text>
+          <Text style={styles.inputLabel}>{t('login.emailLabel')}</Text>
           <TextInput
             value={email}
             onChangeText={setEmail}
-            placeholder="tu@correo.com"
+            placeholder={t('login.emailPlaceholder')}
             placeholderTextColor={COLORS.textMuted}
-            aria-label="Correo electrónico"
-            accessibilityHint="Introduce el correo de tu cuenta Stremio"
+            aria-label={t('login.emailLabel')}
+            accessibilityHint={t('login.emailHint')}
             autoCapitalize="none"
             keyboardType="email-address"
             editable={true}
@@ -251,14 +310,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
             style={[styles.input, emailFocused && styles.inputFocused]}
           />
 
-          <Text style={styles.inputLabel}>Contraseña</Text>
+          <Text style={styles.inputLabel}>{t('login.passwordLabel')}</Text>
           <TextInput
             value={password}
             onChangeText={setPassword}
             placeholder="••••••••"
             placeholderTextColor={COLORS.textMuted}
-            aria-label="Contraseña"
-            accessibilityHint="Introduce tu contraseña de Stremio"
+            aria-label={t('login.passwordLabel')}
+            accessibilityHint={t('login.passwordHint')}
             secureTextEntry
             editable={true}
             showSoftInputOnFocus={true}
@@ -270,7 +329,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
 
           <View style={styles.emailActions}>
             <FocusableButton
-              label={submitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
+              label={submitting ? t('login.signingIn') : t('login.signIn')}
               variant="primary"
               pill
               disabled={submitting}
@@ -293,8 +352,20 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: s(20),
     marginBottom: s(28),
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(20),
+    flex: 1,
+  },
+  langRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(8),
   },
   title: {
     color: COLORS.text,

@@ -4,6 +4,7 @@ import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableButton} from '../components/FocusableButton';
 import {PosterCard} from '../components/PosterCard';
 import {useApp} from '../context/AppContext';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MetaPreview} from '../types/stremio';
 
@@ -13,6 +14,7 @@ interface LibraryScreenProps {
 
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
   const {savedLibrary, session, syncing, syncAccount} = useApp();
+  const {t} = useI18n();
   const [filter, setFilter] = useState<'all' | 'movie' | 'series'>('all');
 
   const items = useMemo(() => {
@@ -26,14 +28,16 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
     <View style={styles.root}>
       <View style={styles.topRow}>
         <View>
-          <Text style={styles.heading}>Mi Biblioteca</Text>
+          <Text style={styles.heading}>{t('library.heading')}</Text>
           <Text style={styles.subheading}>
-            {items.length} {items.length === 1 ? 'título' : 'títulos'} guardados
+            {items.length === 1
+              ? t('library.countSingle')
+              : t('library.countPlural', {count: items.length})}
           </Text>
         </View>
         <TVFocusGuideView autoFocus style={styles.filters}>
           <FocusableButton
-            label="Todo"
+            label={t('library.filterAll')}
             pill
             compact
             active={filter === 'all'}
@@ -42,7 +46,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
             onPress={() => setFilter('all')}
           />
           <FocusableButton
-            label="Películas"
+            label={t('library.filterMovies')}
             pill
             compact
             active={filter === 'movie'}
@@ -50,7 +54,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
             onPress={() => setFilter('movie')}
           />
           <FocusableButton
-            label="Series"
+            label={t('library.filterSeries')}
             pill
             compact
             active={filter === 'series'}
@@ -59,7 +63,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
           />
           {session && !session.isGuest ? (
             <FocusableButton
-              label={syncing ? 'Sincronizando...' : '↻ Sincronizar'}
+              label={syncing ? t('library.syncing') : t('library.sync')}
               pill
               compact
               variant="secondary"
@@ -72,11 +76,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({onOpenDetail}) => {
 
       {items.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>Tu biblioteca está vacía</Text>
-          <Text style={styles.emptySub}>
-            Añade películas o series desde su ficha para verlas aquí y
-            sincronizarlas con tu cuenta Stremio.
-          </Text>
+          <Text style={styles.emptyTitle}>{t('library.emptyTitle')}</Text>
+          <Text style={styles.emptySub}>{t('library.emptySub')}</Text>
         </View>
       ) : (
         <FlatList

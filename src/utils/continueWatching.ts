@@ -1,4 +1,5 @@
-import {LibraryItem, MetaDetail} from '../types/stremio';
+import {getCurrentLanguage, translate} from '../i18n';
+import {AppLanguage, LibraryItem, MetaDetail} from '../types/stremio';
 import {formatTime} from './format';
 
 /** Converts Stremio cloud millisecond timestamps to seconds. */
@@ -66,7 +67,10 @@ export function getContinueWatchingItems(
     .slice(0, limit);
 }
 
-export function formatContinueWatchingBadge(item: LibraryItem): string {
+export function formatContinueWatchingBadge(
+  item: LibraryItem,
+  lang: AppLanguage = getCurrentLanguage(),
+): string {
   const sec = msToSec(item.state?.timeOffset);
   const ep =
     item.type === 'series'
@@ -74,10 +78,15 @@ export function formatContinueWatchingBadge(item: LibraryItem): string {
       : null;
 
   if (ep) {
-    const tag = `T${ep.season}:E${ep.episode}`;
-    return sec >= 10 ? `${tag} · ${formatTime(sec)}` : `${tag} · Sig.`;
+    const tag = translate(lang, 'cw.seasonEpisodeTag', {
+      season: ep.season,
+      episode: ep.episode,
+    });
+    return sec >= 10
+      ? `${tag} · ${formatTime(sec)}`
+      : `${tag} · ${translate(lang, 'cw.nextShort')}`;
   }
-  return sec >= 10 ? formatTime(sec) : 'Reanudar';
+  return sec >= 10 ? formatTime(sec) : translate(lang, 'cw.resume');
 }
 
 export function findNextEpisodeVideoId(

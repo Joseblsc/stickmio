@@ -1,3 +1,4 @@
+import {t} from '../i18n';
 import {
   AddonDescriptor,
   LibraryItem,
@@ -60,10 +61,10 @@ export async function fetchJsonWithTimeout<T>(
     try {
       parsed = text ? JSON.parse(text) : {};
     } catch {
-      throw new Error(`Respuesta no válida (${response.status})`);
+      throw new Error(t('api.invalidResponse', {status: response.status}));
     }
     if (!response.ok) {
-      throw new Error(`Error HTTP ${response.status}`);
+      throw new Error(t('api.httpError', {status: response.status}));
     }
     return parsed as T;
   } finally {
@@ -88,10 +89,10 @@ async function postStremioApi<T>(
   });
 
   if (data.error) {
-    throw new Error(data.error.message || 'Error en la API de Stremio');
+    throw new Error(data.error.message || t('api.stremioApiError'));
   }
   if (data.result === undefined) {
-    throw new Error('Respuesta vacía de Stremio');
+    throw new Error(t('api.emptyResponse'));
   }
   return data.result;
 }
@@ -108,11 +109,11 @@ export async function createQrLink(): Promise<QrLinkCreateResult> {
   }>(`${STREMIO_LINK_API}/create?type=Create`);
 
   if (data.error) {
-    throw new Error(data.error.message || 'No se pudo generar el código QR');
+    throw new Error(data.error.message || t('api.qrCreateFailed'));
   }
   const code = data.result?.code;
   if (!code) {
-    throw new Error('Stremio no devolvió un código de vinculación');
+    throw new Error(t('api.qrMissingCode'));
   }
   const link = data.result?.link || `https://link.stremio.com/${code}`;
   const qrcode =
@@ -133,7 +134,7 @@ export async function pollQrLink(code: string): Promise<QrPollResult> {
   if (data.error?.code === 101 || !data.error) {
     return {status: 'pending'};
   }
-  throw new Error(data.error.message || 'Error comprobando código QR');
+  throw new Error(data.error.message || t('api.qrPollError'));
 }
 
 export async function loginWithEmail(

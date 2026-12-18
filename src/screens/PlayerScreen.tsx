@@ -22,6 +22,8 @@ import {fetchSubtitles} from '../api/addonClient';
 import {FocusableButton} from '../components/FocusableButton';
 import {GradientScrim} from '../components/GradientScrim';
 import {useApp} from '../context/AppContext';
+import {t} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {
   MetaDetail,
@@ -30,7 +32,11 @@ import {
   SubtitleItem,
   VideoEpisode,
 } from '../types/stremio';
-import {formatTime, getLanguageName, isSpanishLang} from '../utils/format';
+import {
+  formatTime,
+  getLanguageName,
+  matchesPreferredLang,
+} from '../utils/format';
 import {attachStrippedMkvMse, MkvMseController} from '../utils/mkvMsePlayer';
 import {
   formatMatroskaLargeBlockError,
@@ -159,6 +165,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
   onExit,
 }) => {
   const {enabledAddons, settings, saveWatchProgress} = useApp();
+  const {language, t: tr} = useI18n();
   const appStateManager = useKeplerAppStateManager();
 
   const [activeStream, setActiveStream] = useState<ParsedStream>(stream);
@@ -196,8 +203,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
   const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [buffering, setBuffering] = useState(true);
-  const [loadingStatus, setLoadingStatus] = useState<string>(
-    'Conectando al stream...',
+  const [loadingStatus, setLoadingStatus] = useState<string>(() =>
+    t('player.connecting'),
   );
   const [paused, setPaused] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -264,8 +271,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         continue;
       }
       const langLabel = track.language
-        ? getLanguageName(track.language)
-        : `Pista ${i + 1}`;
+        ? getLanguageName(track.language, language)
+        : t('player.trackFallback', {index: i + 1});
       next.push({
         id: track.id || `audio-${i}`,
         label: track.label || langLabel,
@@ -275,7 +282,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       });
     }
     setAudioTracks(next);
-  }, []);
+  }, [language]);
 
   const handleExit = useCallback(() => {
     persistProgress();
@@ -327,7 +334,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       lastLoadedUrlRef.current = targetUrl;
       player.autoplay = true;
       player.setSurfaceHandle(surface);
-      setLoadingStatus('Reparando flujo MKV (omitiendo adjuntos)...');
+      setLoadingStatus(t('player.repairingMkv'));
       attachStrippedMkvMse({
         player,
         url: targetUrl,
@@ -354,6 +361,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               formatMatroskaLargeBlockError(
                 matroskaBlockSizeRef.current,
                 reason,
+                language,
               ) + buildDiagnosticsLine(targetUrl, null),
             );
           }
@@ -378,6 +386,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               formatMatroskaLargeBlockError(
                 matroskaBlockSizeRef.current,
                 reason,
+                language,
               ) + buildDiagnosticsLine(targetUrl, null),
             );
           }
@@ -390,6 +399,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     activeStream.url,
     activeStream.headers,
     startOffsetSec,
+    language,
     loadUrlIntoPlayer,
   ]);
 
@@ -414,10 +424,10 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     setPaused(false);
     setLoadingStatus(
       playbackMode === 'mse-mkv'
-        ? 'Reparando flujo MKV (omitiendo adjuntos)...'
+        ? t('player.repairingMkv')
         : activeStream.isTorrentServer
-        ? 'Conectando al servidor torrent...'
-        : 'Conectando al stream...',
+        ? t('player.connectingTorrent')
+        : t('player.connecting'),
     );
 
     const clearWatchdog = () => {
@@ -469,6 +479,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
           formatMatroskaLargeBlockError(
             matroskaBlockSizeRef.current,
             nativeErrMessage,
+            language,
           ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
         );
         return;
@@ -479,9 +490,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         recoveringRef.current = true;
         matroskaBlockSizeRef.current = largeBlock.blockSizeBytes;
         setBuffering(true);
-        setLoadingStatus(
-          'MKV con adjunto grande detectado. Preparando reproducción...',
-        );
+        setLoadingStatus(t('player.mkvLargeAttachment'));
 
         const probe = await probeStreamWithHead(
           activeStream.url,
@@ -503,7 +512,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         recoveringRef.current = true;
         attemptStageRef.current = 1;
         setBuffering(true);
-        setLoadingStatus('Resolviendo redirección y cabeceras...');
+        setLoadingStatus(t('player.resolvingHeaders'));
 
         const probe = await probeStreamWithHead(
           activeStream.url,
@@ -516,7 +525,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         if (probe?.isHtmlOrJson && probe.status >= 200 && probe.status < 400) {
           setBuffering(false);
           setErrorMsg(
-            `El enlace devolvió ${probe.contentType} en lugar de vídeo (posiblemente no cacheado en Debrid).` +
+            t('player.nonVideoError', {contentType: probe.contentType}) +
               buildDiagnosticsLine(activeStream.url, probe),
           );
           recoveringRef.current = false;
@@ -526,7 +535,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         if (probe && (probe.status === 404 || probe.status === 410)) {
           setBuffering(false);
           setErrorMsg(
-            `El servidor respondió HTTP ${probe.status} (enlace caducado o no disponible).` +
+            t('player.httpUnavailable', {status: probe.status}) +
               buildDiagnosticsLine(activeStream.url, probe),
           );
           recoveringRef.current = false;
@@ -553,8 +562,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
             attemptStageRef.current = 2;
             setBuffering(false);
             setErrorMsg(
-              'El servidor no entregó el vídeo a tiempo. Prueba otro enlace.' +
-                buildDiagnosticsLine(nextUrl, probe),
+              t('player.streamTimeout') + buildDiagnosticsLine(nextUrl, probe),
             );
           }
         }, 10000);
@@ -573,12 +581,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         setBuffering(false);
         const detailPrefix =
           probe && probe.status >= 400
-            ? `El servidor respondió HTTP ${probe.status}. `
+            ? t('player.httpErrorPrefix', {status: probe.status})
             : '';
         setErrorMsg(
           detailPrefix +
-            (nativeErrMessage ||
-              'No se pudo reproducir este enlace. Prueba otro stream.') +
+            (nativeErrMessage || t('player.playbackFailed')) +
             buildDiagnosticsLine(lastLoadedUrlRef.current, probe),
         );
       }
@@ -645,7 +652,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
 
     const onWaiting = () => {
       if (!disposedRef.current && !recoveringRef.current) {
-        setLoadingStatus('Cargando búfer...');
+        setLoadingStatus(t('player.buffering'));
         setBuffering(true);
       }
     };
@@ -699,7 +706,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               setErrorMsg(
                 formatMatroskaLargeBlockError(
                   matroskaBlockSizeRef.current,
-                  'Tiempo de espera agotado al abrir el flujo MSE',
+                  t('player.mseTimeout'),
+                  language,
                 ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
               );
             }
@@ -711,9 +719,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               !hadProgressRef.current &&
               attemptStageRef.current === 0
             ) {
-              handleFailureOrTimeout(
-                'Tiempo de espera agotado al abrir el stream.',
-              );
+              handleFailureOrTimeout(t('player.openTimeout'));
             }
           }, 12000);
         }
@@ -723,9 +729,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
           clearWatchdog();
           setBuffering(false);
           setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : 'Error inicializando el reproductor de Vega OS.',
+            err instanceof Error ? err.message : t('player.initError'),
           );
         }
       });
@@ -805,11 +809,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
           return;
         }
         setSubtitles(list);
-        const pref = settings.preferredSubLang.toLowerCase();
         const best =
-          list.find(
-            (item) =>
-              item.lang === pref || (pref === 'spa' && isSpanishLang(item.lang)),
+          list.find((item) =>
+            matchesPreferredLang(item.lang, settings.preferredSubLang),
           ) || null;
         if (best) {
           loadSubtitleTrack(best);
@@ -999,12 +1001,12 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       {errorMsg ? (
         <View style={styles.errorOverlay}>
           <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Error de reproducción</Text>
+            <Text style={styles.errorTitle}>{tr('player.errorTitle')}</Text>
             <Text style={styles.errorDesc}>{errorMsg}</Text>
             <TVFocusGuideView autoFocus style={styles.errorActions}>
               {nextAlternativeStream ? (
                 <FocusableButton
-                  label="Probar siguiente stream"
+                  label={tr('player.tryNextStream')}
                   variant="primary"
                   pill
                   hasTVPreferredFocus
@@ -1016,7 +1018,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 />
               ) : null}
               <FocusableButton
-                label="Reintentar"
+                label={tr('player.retry')}
                 variant={nextAlternativeStream ? 'secondary' : 'primary'}
                 pill
                 hasTVPreferredFocus={!nextAlternativeStream}
@@ -1027,7 +1029,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 }}
               />
               <FocusableButton
-                label="Volver a los enlaces"
+                label={tr('player.backToStreams')}
                 variant="ghost"
                 pill
                 onPress={handleExit}
@@ -1059,7 +1061,12 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               <View style={styles.osdTitleCol}>
                 <Text style={styles.osdTitle} numberOfLines={1}>
                   {meta.name}
-                  {episode ? ` · T${episode.season}:E${episode.episode}` : ''}
+                  {episode
+                    ? ` · ${tr('cw.seasonEpisodeTag', {
+                        season: episode.season,
+                        episode: episode.episode,
+                      })}`
+                    : ''}
                 </Text>
                 <Text style={styles.osdStream} numberOfLines={1}>
                   {activeStream.addonName} · {activeStream.title}
@@ -1108,7 +1115,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   onPress={() => seekBy(-10)}
                 />
                 <FocusableButton
-                  label={paused ? '▶ Reanudar' : '❚❚ Pausa'}
+                  label={paused ? tr('player.resume') : tr('player.pause')}
                   variant="primary"
                   pill
                   hasTVPreferredFocus
@@ -1129,7 +1136,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   onPress={() => seekBy(30)}
                 />
                 <FocusableButton
-                  label={`Audio (${audioTracks.length})`}
+                  label={tr('player.audioBtn', {count: audioTracks.length})}
                   variant="secondary"
                   compact
                   pill
@@ -1139,7 +1146,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   }}
                 />
                 <FocusableButton
-                  label={`Subtítulos (${subtitles.length})`}
+                  label={tr('player.subsBtn', {count: subtitles.length})}
                   variant="secondary"
                   compact
                   pill
@@ -1147,7 +1154,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 />
                 {streams.length > 1 ? (
                   <FocusableButton
-                    label={`Streams (${streams.length})`}
+                    label={tr('player.streamsBtn', {count: streams.length})}
                     variant="secondary"
                     compact
                     pill
@@ -1155,7 +1162,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   />
                 ) : null}
                 <FocusableButton
-                  label="Salir"
+                  label={tr('player.exit')}
                   variant="danger"
                   compact
                   pill
@@ -1171,9 +1178,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Pista de audio</Text>
+              <Text style={styles.modalTitle}>
+                {tr('player.audioModalTitle')}
+              </Text>
               <FocusableButton
-                label="Cerrar"
+                label={tr('player.close')}
                 variant="ghost"
                 compact
                 pill
@@ -1186,10 +1195,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
             </View>
 
             {audioTracks.length === 0 ? (
-              <Text style={styles.modalEmpty}>
-                Este contenedor no expuso múltiples pistas de audio o está
-                usando la pista por defecto.
-              </Text>
+              <Text style={styles.modalEmpty}>{tr('player.audioEmpty')}</Text>
             ) : (
               <FlatList
                 data={audioTracks}
@@ -1205,7 +1211,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                     <Pressable
                       role="button"
                       aria-label={item.label}
-                      accessibilityHint="Seleccionar pista de audio"
+                      accessibilityHint={tr('player.selectAudioHint')}
                       hasTVPreferredFocus={index === 0}
                       onPress={() => selectAudioTrack(item)}
                       onFocus={() => setFocusedModalId(item.id)}
@@ -1239,7 +1245,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Subtítulos externos</Text>
+              <Text style={styles.modalTitle}>
+                {tr('player.subsModalTitle')}
+              </Text>
               <TVFocusGuideView autoFocus style={styles.subHeaderActions}>
                 <FocusableButton
                   label={`Sync -0.5s (${subOffsetSec.toFixed(1)}s)`}
@@ -1256,7 +1264,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   onPress={() => setSubOffsetSec((v) => v + 0.5)}
                 />
                 <FocusableButton
-                  label="Desactivar"
+                  label={tr('player.disableSubs')}
                   variant="danger"
                   compact
                   pill
@@ -1267,7 +1275,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   }}
                 />
                 <FocusableButton
-                  label="Cerrar"
+                  label={tr('player.close')}
                   variant="secondary"
                   compact
                   pill
@@ -1284,13 +1292,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
               <View style={styles.modalLoading}>
                 <ActivityIndicator size="large" color={COLORS.accent} />
                 <Text style={styles.modalEmpty}>
-                  Buscando subtítulos en OpenSubtitles v3...
+                  {tr('player.searchingSubs')}
                 </Text>
               </View>
             ) : subtitles.length === 0 ? (
-              <Text style={styles.modalEmpty}>
-                No se encontraron subtítulos externos para este vídeo.
-              </Text>
+              <Text style={styles.modalEmpty}>{tr('player.subsEmpty')}</Text>
             ) : (
               <FlatList
                 data={subtitles}
@@ -1303,11 +1309,12 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 renderItem={({item, index}) => {
                   const active = selectedSubId === item.id;
                   const isFocused = focusedModalId === item.url;
+                  const langName = getLanguageName(item.lang, language);
                   return (
                     <Pressable
                       role="button"
-                      aria-label={`${getLanguageName(item.lang)} ${item.label}`}
-                      accessibilityHint="Cargar este subtítulo"
+                      aria-label={`${langName} ${item.label}`}
+                      accessibilityHint={tr('player.loadSubHint')}
                       hasTVPreferredFocus={index === 0}
                       onPress={() => {
                         loadSubtitleTrack(item);
@@ -1328,7 +1335,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                       <View style={styles.modalItemTextCol}>
                         <Text style={styles.modalItemTitle} numberOfLines={1}>
                           {active ? '✓ ' : ''}
-                          {getLanguageName(item.lang)} · {item.label}
+                          {langName} · {item.label}
                         </Text>
                         <Text style={styles.modalItemSub}>
                           {item.addonName}
@@ -1347,9 +1354,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Cambiar de stream</Text>
+              <Text style={styles.modalTitle}>
+                {tr('player.streamsModalTitle')}
+              </Text>
               <FocusableButton
-                label="Cerrar"
+                label={tr('player.close')}
                 variant="secondary"
                 compact
                 pill
@@ -1374,7 +1383,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   <Pressable
                     role="button"
                     aria-label={`${item.addonName} ${item.title}`}
-                    accessibilityHint="Cambiar a este stream"
+                    accessibilityHint={tr('player.switchStreamHint')}
                     hasTVPreferredFocus={active || index === 0}
                     onPress={() => {
                       matroskaBlockSizeRef.current = undefined;

@@ -11,25 +11,38 @@ import {
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {FocusableButton} from '../components/FocusableButton';
 import {useApp} from '../context/AppContext';
+import {TranslationKey} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {AddonManifest} from '../types/stremio';
 
-function describeResources(manifest: AddonManifest): string[] {
+function describeResources(
+  manifest: AddonManifest,
+  t: (key: TranslationKey) => string,
+): string[] {
   const labels = new Set<string>();
   for (const r of manifest.resources || []) {
     const name = typeof r === 'string' ? r : r.name;
     if (name === 'catalog') {
-      labels.add('Catálogo');
+      labels.add(t('addons.resCatalog'));
     } else if (name === 'meta') {
-      labels.add('Metadatos');
+      labels.add(t('addons.resMeta'));
     } else if (name === 'stream') {
-      labels.add('Streams');
+      labels.add(t('addons.resStreams'));
     } else if (name === 'subtitles') {
-      labels.add('Subtítulos');
+      labels.add(t('addons.resSubtitles'));
     }
   }
   return Array.from(labels);
 }
+
+type AddonFeedback =
+  | {
+      type: 'ok' | 'err';
+      key: TranslationKey;
+      params?: Record<string, string | number>;
+    }
+  | {type: 'ok' | 'err'; raw: string};
 
 export const AddonsScreen: React.FC = () => {
   const {
@@ -42,21 +55,25 @@ export const AddonsScreen: React.FC = () => {
     removeAddon,
     toggleAddonEnabled,
   } = useApp();
+  const {t} = useI18n();
   const [urlInput, setUrlInput] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
-  const [feedback, setFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<AddonFeedback | null>(null);
+
+  const feedbackText = feedback
+    ? 'key' in feedback
+      ? t(feedback.key, feedback.params)
+      : feedback.raw
+    : null;
 
   const handleInstall = async () => {
     const trimmed = urlInput.trim();
     if (!trimmed) {
       setFeedback({
         type: 'err',
-        text: 'Introduce la URL de un manifest.json de Stremio.',
+        key: 'addons.missingUrl',
       });
       return;
     }
@@ -67,16 +84,15 @@ export const AddonsScreen: React.FC = () => {
       setUrlInput('');
       setFeedback({
         type: 'ok',
-        text: `Addon "${installed.manifest.name}" instalado correctamente.`,
+        key: 'addons.installSuccess',
+        params: {name: installed.manifest.name},
       });
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'No se pudo instalar el addon desde esa URL.',
-      });
+      setFeedback(
+        err instanceof Error
+          ? {type: 'err', raw: err.message}
+          : {type: 'err', key: 'addons.installError'},
+      );
     } finally {
       setInstalling(false);
     }
@@ -89,15 +105,12 @@ export const AddonsScreen: React.FC = () => {
       showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
         <View style={styles.headerTextWrap}>
-          <Text style={styles.heading}>Addons</Text>
-          <Text style={styles.subheading}>
-            Gestiona tus addons sincronizados o instala nuevos mediante URL de
-            manifest.json.
-          </Text>
+          <Text style={styles.heading}>{t('addons.heading')}</Text>
+          <Text style={styles.subheading}>{t('addons.subheading')}</Text>
         </View>
         {session && !session.isGuest ? (
           <FocusableButton
-            label={syncing ? 'Sincronizando...' : '↻ Sincronizar cuenta'}
+            label={syncing ? t('addons.syncing') : t('addons.syncAccount')}
             variant="secondary"
             pill
             disabled={syncing}
@@ -107,15 +120,15 @@ export const AddonsScreen: React.FC = () => {
       </View>
 
       <View style={styles.installBox}>
-        <Text style={styles.installTitle}>Instalar addon por URL</Text>
+        <Text style={styles.installTitle}>{t('addons.installTitle')}</Text>
         <TVFocusGuideView autoFocus style={styles.installRow}>
           <TextInput
             value={urlInput}
             onChangeText={setUrlInput}
-            placeholder="https://tu-addon.ejemplo/manifest.json"
+            placeholder={t('addons.urlPlaceholder')}
             placeholderTextColor={COLORS.textMuted}
-            aria-label="URL del manifest.json del addon"
-            accessibilityHint="Introduce la dirección del manifest del addon"
+            aria-label={t('addons.urlLabel')}
+            accessibilityHint={t('addons.urlHint')}
             autoCapitalize="none"
             autoCorrect={false}
             editable={true}
@@ -126,7 +139,7 @@ export const AddonsScreen: React.FC = () => {
             style={[styles.input, inputFocused && styles.inputFocused]}
           />
           <FocusableButton
-            label={installing ? 'Instalando...' : 'Instalar'}
+            label={installing ? t('addons.installing') : t('addons.install')}
             variant="primary"
             pill
             hasTVPreferredFocus
@@ -137,31 +150,37 @@ export const AddonsScreen: React.FC = () => {
         {installing ? (
           <View style={styles.inlineRow}>
             <ActivityIndicator size="small" color={COLORS.accentBright} />
-            <Text style={styles.inlineInfo}>Descargando manifest.json...</Text>
+            <Text style={styles.inlineInfo}>{t('addons.downloading')}</Text>
           </View>
         ) : null}
-        {feedback ? (
+        {feedback && feedbackText ? (
           <Text
             style={[
               styles.feedbackText,
               feedback.type === 'ok' ? styles.feedbackOk : styles.feedbackErr,
             ]}>
-            {feedback.text}
+            {feedbackText}
           </Text>
         ) : null}
       </View>
 
       <Text style={styles.sectionLabel}>
-        Addons instalados ({addons.length})
+        {t('addons.installedCount', {count: addons.length})}
       </Text>
 
       {addons.map((addon) => {
         const isDisabled = disabledUrls.includes(addon.transportUrl);
-        const resources = describeResources(addon.manifest);
+        const resources = describeResources(addon.manifest, t);
         const isProtected = Boolean(addon.flags?.protected);
         const hasLogo = Boolean(
           addon.manifest.logo && !failedLogos[addon.transportUrl],
         );
+        const description =
+          addon.manifest.id === 'com.linvo.cinemeta'
+            ? t('addons.cinemetaDesc')
+            : addon.manifest.id === 'org.stremio.opensubtitlesv3'
+            ? t('addons.opensubsDesc')
+            : addon.manifest.description;
 
         return (
           <View
@@ -198,19 +217,23 @@ export const AddonsScreen: React.FC = () => {
                 </View>
                 {isProtected ? (
                   <View style={styles.pillOfficial}>
-                    <Text style={styles.pillOfficialText}>Oficial</Text>
+                    <Text style={styles.pillOfficialText}>
+                      {t('addons.official')}
+                    </Text>
                   </View>
                 ) : null}
                 {isDisabled ? (
                   <View style={styles.pillDisabled}>
-                    <Text style={styles.pillDisabledText}>Desactivado</Text>
+                    <Text style={styles.pillDisabledText}>
+                      {t('addons.disabled')}
+                    </Text>
                   </View>
                 ) : null}
               </View>
 
-              {addon.manifest.description ? (
+              {description ? (
                 <Text style={styles.addonDesc} numberOfLines={2}>
-                  {addon.manifest.description}
+                  {description}
                 </Text>
               ) : null}
 
@@ -225,7 +248,7 @@ export const AddonsScreen: React.FC = () => {
 
             <TVFocusGuideView autoFocus style={styles.addonActions}>
               <FocusableButton
-                label={isDisabled ? 'Activar' : 'Desactivar'}
+                label={isDisabled ? t('addons.enable') : t('addons.disable')}
                 compact
                 pill
                 variant={isDisabled ? 'primary' : 'ghost'}
@@ -233,7 +256,7 @@ export const AddonsScreen: React.FC = () => {
               />
               {!isProtected ? (
                 <FocusableButton
-                  label="Eliminar"
+                  label={t('addons.remove')}
                   compact
                   pill
                   variant="danger"

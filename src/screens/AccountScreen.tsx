@@ -7,24 +7,36 @@ import {
 } from '../api/addonClient';
 import {FocusableButton} from '../components/FocusableButton';
 import {useApp} from '../context/AppContext';
+import {
+  detectDefaultLanguage,
+  getLanguageNativeLabel,
+  SUPPORTED_LANGUAGES,
+  TranslationKey,
+} from '../i18n';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
+import {getLanguageName} from '../utils/format';
 
 interface AccountScreenProps {
   onOpenLogin: () => void;
 }
 
-const SUB_LANGS = [
-  {code: 'spa', label: 'Español'},
-  {code: 'eng', label: 'Inglés'},
-  {code: 'por', label: 'Portugués'},
-  {code: 'fre', label: 'Francés'},
+const SUB_LANG_CODES = ['spa', 'eng', 'por', 'fre'] as const;
+
+const SUB_SIZES: Array<{
+  id: 'small' | 'medium' | 'large';
+  labelKey: TranslationKey;
+}> = [
+  {id: 'small', labelKey: 'account.sizeSmall'},
+  {id: 'medium', labelKey: 'account.sizeMedium'},
+  {id: 'large', labelKey: 'account.sizeLarge'},
 ];
 
-const SUB_SIZES: Array<{id: 'small' | 'medium' | 'large'; label: string}> = [
-  {id: 'small', label: 'Pequeño'},
-  {id: 'medium', label: 'Mediano'},
-  {id: 'large', label: 'Grande'},
-];
+interface ServerStatusState {
+  ok: boolean;
+  key: TranslationKey;
+  params?: Record<string, string | number>;
+}
 
 export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
   const {
@@ -37,16 +49,19 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
     updateSettings,
     logout,
   } = useApp();
+  const {language, languageSetting, setLanguage, t} = useI18n();
+  const autoLabel = t('account.languageAuto', {
+    lang: getLanguageNativeLabel(detectDefaultLanguage()),
+  });
 
   const [serverInput, setServerInput] = useState(
     settings.streamingServerUrl || '',
   );
   const [serverFocused, setServerFocused] = useState(false);
   const [testingServer, setTestingServer] = useState(false);
-  const [serverStatus, setServerStatus] = useState<{
-    ok: boolean;
-    text: string;
-  } | null>(null);
+  const [serverStatus, setServerStatus] = useState<ServerStatusState | null>(
+    null,
+  );
 
   useEffect(() => {
     setServerInput(settings.streamingServerUrl || '');
@@ -54,7 +69,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
 
   const isGuest = !session || session.isGuest;
   const userInitial = isGuest
-    ? 'I'
+    ? t('nav.guestInitial')
     : (session?.user?.email?.trim()[0] || 'S').toUpperCase();
 
   const handleSaveAndTestServer = async () => {
@@ -65,7 +80,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
     if (!normalized) {
       setServerStatus({
         ok: true,
-        text: 'Servidor de streaming desactivado (solo enlaces HTTP/Debrid directos).',
+        key: 'account.serverDisabled',
       });
       return;
     }
@@ -76,14 +91,16 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
     if (res.ok) {
       setServerStatus({
         ok: true,
-        text: `Conectado correctamente${
-          res.version ? ` (Stremio Server v${res.version})` : ''
-        }. Los torrents P2P ahora se reproducirán a través de este servidor.`,
+        key: 'account.serverConnected',
+        params: {
+          version: res.version ? ` (Stremio Server v${res.version})` : '',
+        },
       });
     } else {
       setServerStatus({
         ok: false,
-        text: `URL guardada, pero no se pudo conectar ahora: ${res.error}`,
+        key: 'account.serverError',
+        params: {error: res.error || ''},
       });
     }
   };
@@ -93,7 +110,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
       style={styles.root}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
-      <Text style={styles.heading}>Ajustes y Cuenta</Text>
+      <Text style={styles.heading}>{t('account.heading')}</Text>
 
       <View style={styles.card}>
         <View style={styles.profileRow}>
@@ -101,15 +118,23 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
             <Text style={styles.avatarText}>{userInitial}</Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.cardTitle}>Cuenta de Stremio</Text>
+            <Text style={styles.cardTitle}>{t('account.cardTitle')}</Text>
             <Text style={styles.accountEmail}>
-              {isGuest
-                ? 'Modo invitado local (sin sincronización)'
-                : session?.user?.email}
+              {isGuest ? t('account.guestDesc') : session?.user?.email}
             </Text>
             <Text style={styles.statsText}>
-              {addons.length} addons · {savedLibrary.length} títulos en
-              Biblioteca
+              {t('account.stats', {
+                addons: addons.length,
+                addonWord:
+                  addons.length === 1
+                    ? t('account.addonSingular')
+                    : t('account.addonPlural'),
+                library: savedLibrary.length,
+                titleWord:
+                  savedLibrary.length === 1
+                    ? t('account.titleSingular')
+                    : t('account.titlePlural'),
+              })}
             </Text>
           </View>
         </View>
@@ -117,7 +142,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
         <TVFocusGuideView autoFocus style={styles.rowActions}>
           {isGuest ? (
             <FocusableButton
-              label="Iniciar sesión con Stremio"
+              label={t('account.signIn')}
               variant="primary"
               pill
               hasTVPreferredFocus
@@ -126,7 +151,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
           ) : (
             <>
               <FocusableButton
-                label={syncing ? 'Sincronizando...' : '↻ Sincronizar ahora'}
+                label={syncing ? t('account.syncing') : t('account.syncNow')}
                 variant="primary"
                 pill
                 hasTVPreferredFocus
@@ -134,7 +159,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
                 onPress={() => syncAccount()}
               />
               <FocusableButton
-                label="Cerrar sesión"
+                label={t('account.signOut')}
                 variant="danger"
                 pill
                 onPress={async () => {
@@ -148,23 +173,42 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          Servidor de Streaming Stremio (Opcional · Torrents P2P)
-        </Text>
-        <Text style={styles.serverDesc}>
-          Vega OS no ejecuta un motor BitTorrent local. Si tienes Stremio
-          Desktop o stremio-server en tu red local (por ejemplo,{' '}
-          http://192.168.1.50:11470), introdúcelo aquí para reproducir enlaces
-          torrent (infoHash) directamente.
-        </Text>
+        <Text style={styles.cardTitle}>{t('account.languageTitle')}</Text>
+        <Text style={styles.serverDesc}>{t('account.languageDesc')}</Text>
+        <TVFocusGuideView autoFocus style={styles.rowActions}>
+          <FocusableButton
+            label={autoLabel}
+            compact
+            pill
+            active={languageSetting === 'auto'}
+            variant={languageSetting === 'auto' ? 'primary' : 'ghost'}
+            onPress={() => setLanguage('auto')}
+          />
+          {SUPPORTED_LANGUAGES.map((lang) => (
+            <FocusableButton
+              key={lang.code}
+              label={lang.label}
+              compact
+              pill
+              active={languageSetting === lang.code}
+              variant={languageSetting === lang.code ? 'primary' : 'ghost'}
+              onPress={() => setLanguage(lang.code)}
+            />
+          ))}
+        </TVFocusGuideView>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('account.serverTitle')}</Text>
+        <Text style={styles.serverDesc}>{t('account.serverDesc')}</Text>
         <TVFocusGuideView autoFocus style={styles.serverRow}>
           <TextInput
             value={serverInput}
             onChangeText={setServerInput}
             placeholder="http://192.168.1.50:11470"
             placeholderTextColor={COLORS.textMuted}
-            aria-label="URL del Stremio Streaming Server"
-            accessibilityHint="Introduce la URL de tu servidor local de Stremio"
+            aria-label={t('account.serverUrlLabel')}
+            accessibilityHint={t('account.serverUrlHint')}
             autoCapitalize="none"
             autoCorrect={false}
             editable={true}
@@ -175,14 +219,16 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
             style={[styles.input, serverFocused && styles.inputFocused]}
           />
           <FocusableButton
-            label={testingServer ? 'Probando...' : 'Guardar y probar'}
+            label={
+              testingServer ? t('account.testing') : t('account.saveAndTest')
+            }
             variant="primary"
             pill
             disabled={testingServer}
             onPress={handleSaveAndTestServer}
           />
           <FocusableButton
-            label="Limpiar"
+            label={t('account.clear')}
             variant="ghost"
             pill
             onPress={async () => {
@@ -190,7 +236,7 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
               await updateSettings({streamingServerUrl: ''});
               setServerStatus({
                 ok: true,
-                text: 'Servidor de streaming eliminado.',
+                key: 'account.serverCleared',
               });
             }}
           />
@@ -201,36 +247,34 @@ export const AccountScreen: React.FC<AccountScreenProps> = ({onOpenLogin}) => {
               styles.serverFeedback,
               serverStatus.ok ? styles.feedbackOk : styles.feedbackErr,
             ]}>
-            {serverStatus.text}
+            {t(serverStatus.key, serverStatus.params)}
           </Text>
         ) : null}
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Subtítulos externos</Text>
-        <Text style={styles.label}>Idioma prioritario (OpenSubtitles v3)</Text>
+        <Text style={styles.cardTitle}>{t('account.subsTitle')}</Text>
+        <Text style={styles.label}>{t('account.subsLangLabel')}</Text>
         <TVFocusGuideView autoFocus style={styles.rowActions}>
-          {SUB_LANGS.map((lang) => (
+          {SUB_LANG_CODES.map((code) => (
             <FocusableButton
-              key={lang.code}
-              label={lang.label}
+              key={code}
+              label={getLanguageName(code, language)}
               compact
               pill
-              active={settings.preferredSubLang === lang.code}
-              variant={
-                settings.preferredSubLang === lang.code ? 'primary' : 'ghost'
-              }
-              onPress={() => updateSettings({preferredSubLang: lang.code})}
+              active={settings.preferredSubLang === code}
+              variant={settings.preferredSubLang === code ? 'primary' : 'ghost'}
+              onPress={() => updateSettings({preferredSubLang: code})}
             />
           ))}
         </TVFocusGuideView>
 
-        <Text style={styles.label}>Tamaño en pantalla</Text>
+        <Text style={styles.label}>{t('account.subsSizeLabel')}</Text>
         <TVFocusGuideView autoFocus style={styles.rowActions}>
           {SUB_SIZES.map((sz) => (
             <FocusableButton
               key={sz.id}
-              label={sz.label}
+              label={t(sz.labelKey)}
               compact
               pill
               active={settings.subtitleSize === sz.id}

@@ -13,6 +13,7 @@ import {FocusableButton} from '../components/FocusableButton';
 import {GradientScrim} from '../components/GradientScrim';
 import {PosterCard} from '../components/PosterCard';
 import {useApp} from '../context/AppContext';
+import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {AddonDescriptor, MetaPreview} from '../types/stremio';
 import {formatContinueWatchingBadge} from '../utils/continueWatching';
@@ -32,6 +33,7 @@ const SKELETON_ITEMS = [0, 1, 2, 3, 4, 5, 6];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
   const {enabledAddons, continueWatching, syncing} = useApp();
+  const {language, t} = useI18n();
   const [rowsByKey, setRowsByKey] = useState<Record<string, CatalogRowData>>({});
   const [loading, setLoading] = useState(true);
   const [spotlight, setSpotlight] = useState<MetaPreview | null>(null);
@@ -56,13 +58,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
         if (requiresSearch) {
           continue;
         }
-        const typeLabel =
-          cat.type === 'movie'
-            ? 'Películas'
-            : cat.type === 'series'
-            ? 'Series'
-            : cat.type;
-        const catTitle = cat.name || typeLabel;
+        let catTitle: string;
+        if (addon.manifest.id === 'com.linvo.cinemeta') {
+          if (cat.type === 'movie' && cat.id === 'top') {
+            catTitle = t('home.catalogTopMovies');
+          } else if (cat.type === 'series' && cat.id === 'top') {
+            catTitle = t('home.catalogTopSeries');
+          } else if (cat.type === 'movie' && cat.id === 'year') {
+            catTitle = t('home.catalogYearMovies');
+          } else if (cat.type === 'series' && cat.id === 'year') {
+            catTitle = t('home.catalogYearSeries');
+          } else {
+            catTitle =
+              cat.name ||
+              (cat.type === 'movie'
+                ? t('home.moviesLabel')
+                : cat.type === 'series'
+                ? t('home.seriesLabel')
+                : cat.type);
+          }
+        } else {
+          const typeLabel =
+            cat.type === 'movie'
+              ? t('home.moviesLabel')
+              : cat.type === 'series'
+              ? t('home.seriesLabel')
+              : cat.type;
+          catTitle = cat.name || typeLabel;
+        }
         targets.push({
           key: `${addon.transportUrl}-${cat.type}-${cat.id}`,
           title: catTitle,
@@ -77,7 +100,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
       }
     }
     return targets;
-  }, [enabledAddons]);
+  }, [enabledAddons, t]);
 
   const loadCatalogs = useCallback(
     async (forceRefresh = false) => {
@@ -186,7 +209,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
             source={{
               uri: activeSpotlight.background || activeSpotlight.poster,
             }}
-            aria-label={activeSpotlight?.name || 'Fondo destacado'}
+            aria-label={activeSpotlight?.name || t('home.backdropLabel')}
             style={styles.heroBg}
             resizeMode="cover"
           />
@@ -205,7 +228,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
               ]}
             />
             <Text style={styles.heroEyebrow}>
-              {syncing ? 'SINCRONIZANDO CUENTA' : 'STREMIO BOARD'}
+              {syncing ? t('home.syncingAccount') : t('home.boardTitle')}
             </Text>
           </View>
         </View>
@@ -221,7 +244,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
             />
           ) : (
             <Text style={styles.heroTitle} numberOfLines={2}>
-              {activeSpotlight?.name || 'Bienvenido a Stremio'}
+              {activeSpotlight?.name || t('home.welcomeTitle')}
             </Text>
           )}
 
@@ -244,7 +267,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
             {activeSpotlight?.type ? (
               <View style={styles.metaPill}>
                 <Text style={styles.metaPillText}>
-                  {activeSpotlight.type === 'series' ? 'SERIE' : 'PELÍCULA'}
+                  {activeSpotlight.type === 'series'
+                    ? t('home.typeSeries')
+                    : t('home.typeMovie')}
                 </Text>
               </View>
             ) : null}
@@ -256,8 +281,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
           </View>
 
           <Text style={styles.heroDesc} numberOfLines={2}>
-            {activeSpotlight?.description ||
-              'Explora tus catálogos de Stremio y reproduce streams HTTP o Debrid al instante en Vega OS.'}
+            {activeSpotlight?.description || t('home.defaultDesc')}
           </Text>
         </View>
       </View>
@@ -269,7 +293,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
         {continueWatching.length > 0 ? (
           <View style={styles.rowSection}>
             <View style={styles.rowHeader}>
-              <Text style={styles.rowTitle}>Seguir viendo</Text>
+              <Text style={styles.rowTitle}>{t('home.continueWatching')}</Text>
               <Text style={styles.rowTag}>{continueWatching.length}</Text>
             </View>
             <TVFocusGuideView autoFocus>
@@ -302,7 +326,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
                       item={preview}
                       hasTVPreferredFocus={index === 0}
                       progressRatio={ratio}
-                      badgeText={formatContinueWatchingBadge(item)}
+                      badgeText={formatContinueWatchingBadge(item, language)}
                       onFocus={() => setSpotlight(preview)}
                       onPress={() => onOpenDetail(preview)}
                     />
@@ -326,15 +350,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({onOpenDetail}) => {
 
         {!loading && rows.length === 0 ? (
           <View style={styles.centerBox}>
-            <Text style={styles.emptyTitle}>
-              No se pudieron cargar los catálogos
-            </Text>
-            <Text style={styles.emptySub}>
-              Verifica tu conexión a Internet o revisa tus addons instalados.
-            </Text>
+            <Text style={styles.emptyTitle}>{t('home.emptyTitle')}</Text>
+            <Text style={styles.emptySub}>{t('home.emptySub')}</Text>
             <View style={styles.retryWrap}>
               <FocusableButton
-                label="Reintentar"
+                label={t('home.retry')}
                 variant="primary"
                 hasTVPreferredFocus
                 onPress={() => loadCatalogs(true)}

@@ -18,6 +18,7 @@ import {
   putLibraryItems,
   setAddonCollection,
 } from '../api/stremioApi';
+import {isSupportedLanguageSetting, setCurrentLanguage} from '../i18n';
 import {DEFAULT_SETTINGS, storage} from '../storage/storage';
 import {
   AddonDescriptor,
@@ -153,11 +154,22 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({
       if (cancelled) {
         return;
       }
+      const resolvedLanguageSetting = isSupportedLanguageSetting(
+        savedSettings?.language,
+      )
+        ? savedSettings.language
+        : DEFAULT_SETTINGS.language;
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...savedSettings,
+        language: resolvedLanguageSetting,
+      };
+      setCurrentLanguage(resolvedLanguageSetting);
       setSession(savedSession);
       setAddons(mergeAddonsWithDefaults(savedAddons));
       setDisabledUrls(savedDisabled);
       setLibrary(savedLibrary);
-      setSettings({...DEFAULT_SETTINGS, ...savedSettings});
+      setSettings(mergedSettings);
       setReady(true);
 
       if (savedSession && !savedSession.isGuest && savedSession.authKey) {
@@ -201,7 +213,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({
       isGuest: true,
       user: {
         _id: 'guest',
-        email: 'Modo invitado (local)',
+        email: 'guest',
       },
     };
     setSession(guestSession);
@@ -424,6 +436,9 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({
     async (partial: Partial<AppSettings>) => {
       setSettings((prev) => {
         const next = {...prev, ...partial};
+        if (partial.language && isSupportedLanguageSetting(partial.language)) {
+          setCurrentLanguage(partial.language);
+        }
         storage.setSettings(next);
         return next;
       });
@@ -508,7 +523,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({
 export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) {
-    throw new Error('useApp debe usarse dentro de AppProvider');
+    throw new Error('useApp must be used within AppProvider');
   }
   return ctx;
 }
