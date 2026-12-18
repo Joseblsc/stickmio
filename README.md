@@ -1,8 +1,8 @@
-# VegaStremio
+# Stickmio
 
-Native React Native for Vega (Kepler) Stremio client built for **Amazon Fire TV** running **Vega OS 2.0**.
+A native React Native for Vega (Kepler) media client, compatible with the Stremio addon protocol, built for **Amazon Fire TV** running **Vega OS 2.0**.
 
-VegaStremio connects directly to your Stremio account, addons, library, and watch history with a TV-first Stremio interface, progressive addon loading, and native W3C Media playback.
+Stickmio connects directly to your Stremio account, addons, library, and watch history with a TV-first interface, progressive addon loading, and native W3C Media playback.
 
 ---
 
@@ -11,7 +11,7 @@ VegaStremio connects directly to your Stremio account, addons, library, and watc
 - **Stremio Account & Cloud Sync**:
   - Sign in via **QR link** (`link.stremio.com`), **Email & Password**, or **Guest Mode** (local storage).
   - Syncs installed addons, saved library items, and **Continue Watching** watch progress (`timeOffset`, `duration`, `video_id`) compatible with `stremio-core`.
-- **Official Stremio TV Experience**:
+- **TV-first Experience**:
   - Collapsible left TV navigation rail (`Inicio`, `Descubrir`, `Biblioteca`, `Addons`, `Ajustes`) that expands on D-pad focus.
   - Full-bleed fanart hero spotlight with title logos, IMDb ratings, and skeleton loading states.
   - Split-pane Detail view with season/episode thumbnails on the left and a progressive Streams panel with addon filter tabs, quality (`4K` / `1080p` / `720p` / `SD`), cached (`⚡`), file size, and seeder badges on the right.
@@ -55,13 +55,13 @@ vega device list
 If you downloaded a pre-built `.vpkg` package from GitHub Releases, install and launch it with one command:
 
 ```bash
-vega run-app /path/to/vegastremio_armv7.vpkg com.vegastremio.app.main
+vega run-app /path/to/stickmio_armv7.vpkg com.stickmio.app.main
 ```
 
 If multiple devices are connected, pass the serial shown by `vega device list`:
 
 ```bash
-vega run-app /path/to/vegastremio_armv7.vpkg com.vegastremio.app.main --deviceId <DEVICE_SERIAL>
+vega run-app /path/to/stickmio_armv7.vpkg com.stickmio.app.main --deviceId <DEVICE_SERIAL>
 ```
 
 ---
@@ -71,8 +71,8 @@ vega run-app /path/to/vegastremio_armv7.vpkg com.vegastremio.app.main --deviceId
 1. **Clone the repository and install dependencies**:
 
 ```bash
-git clone https://github.com/Joseblsc/vega-os-stremio.git
-cd vega-os-stremio
+git clone https://github.com/Joseblsc/stickmio.git
+cd stickmio
 npm install
 ```
 
@@ -86,13 +86,13 @@ npm run build:release
 
 ```bash
 vega device install-app --directory . -b Release
-vega device launch-app --appName com.vegastremio.app.main
+vega device launch-app --appName com.stickmio.app.main
 ```
 
 Alternatively, pass the generated `.vpkg` path directly to `vega run-app`:
 
 ```bash
-vega run-app build/private/kepler/@amazon-devices/vegastremio/0.1/vega/armv7/Release/@amazon-devices/vegastremio_armv7.vpkg com.vegastremio.app.main
+vega run-app build/private/kepler/@amazon-devices/stickmio/0.1/vega/armv7/Release/@amazon-devices/stickmio_armv7.vpkg com.stickmio.app.main
 ```
 
 #### Testing on the Vega Simulator / Virtual Device
@@ -100,7 +100,7 @@ vega run-app build/private/kepler/@amazon-devices/vegastremio/0.1/vega/armv7/Rel
 ```bash
 npm run build:debug
 vega device install-app --device Simulator --directory . -b Debug
-vega device launch-app --device Simulator --appName com.vegastremio.app.main
+vega device launch-app --device Simulator --appName com.stickmio.app.main
 ```
 
 ---
@@ -111,14 +111,14 @@ vega device launch-app --device Simulator --appName com.vegastremio.app.main
 - **Uninstall**:
 
 ```bash
-vega device uninstall-app --appName com.vegastremio.app.main
+vega device uninstall-app --appName com.stickmio.app.main
 ```
 
 ---
 
 ### 5. First-Time App Setup
 
-Launch **VegaStremio** on your TV and sign in using the **QR code** (`link.stremio.com`), your **Stremio email & password**, or **Guest Mode**. Then configure your Debrid addons or optional local streaming server below.
+Launch **Stickmio** on your TV and sign in using the **QR code** (`link.stremio.com`), your **Stremio email & password**, or **Guest Mode**. Then configure your Debrid addons or optional local streaming server below.
 
 ---
 
@@ -144,7 +144,7 @@ Launch **VegaStremio** on your TV and sign in using the **QR code** (`link.strem
 | `npm run release` | Run `lint`, `test`, and `build:release` |
 | `npm run validate:commit` | Validate a commit message file or `--text "..."` against Conventional Commits |
 
-*(On Windows with Node/Vega CLI installed in WSL, prefix commands with `wsl bash -lc "cd /mnt/c/path/to/vega-os-stremio && <command>"`.)*
+*(On Windows with Node/Vega CLI installed in WSL, prefix commands with `wsl bash -lc "cd /mnt/c/path/to/stickmio && <command>"`.)*
 
 ---
 
@@ -175,7 +175,7 @@ Examples:
 
 ## Automated Releases
 
-Every merge or push to `main` automatically runs [`.github/workflows/release.yml`](.github/workflows/release.yml) to compute the next Semantic Version, build a Release `.vpkg` using the Amazon Vega SDK (`2.0.15159`), push the `vX.Y.Z` tag, and publish a GitHub Release with `vegastremio-vX.Y.Z-armv7.vpkg` attached.
+Every merge or push to `main` automatically runs [`.github/workflows/release.yml`](.github/workflows/release.yml) to compute the next Semantic Version, build a Release `.vpkg` using the Amazon Vega SDK (`2.0.15159`), push the `vX.Y.Z` tag, and publish a GitHub Release with `stickmio-vX.Y.Z-armv7.vpkg` attached.
 
 Version bump rules (evaluated across commits since the last `v*` tag):
 
@@ -192,7 +192,7 @@ Version bump rules (evaluated across commits since the last `v*` tag):
 ## Project Structure
 
 ```text
-vega-os-stremio/
+stickmio/
 ├── .githooks/
 │   └── commit-msg            # Local Conventional Commits git hook
 ├── .github/workflows/
@@ -202,7 +202,7 @@ vega-os-stremio/
 │   ├── releaseUtils.js       # Conventional Commit validator & SemVer bump helpers
 │   ├── validate-commit-msg.js# CLI commit message / PR title validator
 │   └── compute-next-version.js# Computes & applies next version/build-number in CI
-├── app.json                  # KRL app registration name (com.vegastremio.app.main)
+├── app.json                  # KRL app registration name (com.stickmio.app.main)
 ├── index.js                  # Entry point registering App
 ├── manifest.toml             # Vega OS package manifest & services
 ├── package.json              # Scripts, React 19.2, RN 0.83, Kepler & W3C Media deps
@@ -217,7 +217,7 @@ vega-os-stremio/
 │   │   ├── GradientScrim.tsx # Pure-RN multi-stop gradient scrim
 │   │   ├── PosterCard.tsx
 │   │   ├── Sidebar.tsx       # Collapsible TV navigation rail
-│   │   ├── StremioIcons.tsx  # Pure-RN geometric icons & Stremio logo mark
+│   │   ├── StickmioIcons.tsx  # Pure-RN geometric icons & Stickmio logo mark
 │   │   └── Tile.tsx          # Template component covered by test/Tile.spec.tsx
 │   ├── context/
 │   │   └── AppContext.tsx    # Session, addons, library, continue watching, settings state
@@ -246,3 +246,9 @@ vega-os-stremio/
     ├── release.spec.ts       # Unit tests for Conventional Commits & SemVer bump logic
     └── Tile.spec.tsx         # Component test for Tile
 ```
+
+---
+
+## Legal notice
+
+Stickmio is an independent, unofficial project. It is **not affiliated with, endorsed by, or sponsored by** Stremio, Smart Code Ltd., or Amazon. *Stremio* is a trademark of its respective owner and is mentioned only to describe protocol/account compatibility. Stickmio does not host, index, or distribute any media content; it only plays streams provided by third-party addons that the user installs and configures. Users are solely responsible for ensuring they have the right to access the content they play.

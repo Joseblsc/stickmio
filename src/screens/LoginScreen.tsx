@@ -10,7 +10,7 @@ import {
 import {TVFocusGuideView} from '@amazon-devices/react-native-kepler';
 import {createQrLink, pollQrLink, QrLinkCreateResult} from '../api/stremioApi';
 import {FocusableButton} from '../components/FocusableButton';
-import {StremioLogoMark} from '../components/StremioIcons';
+import {StickmioLogoMark} from '../components/StickmioIcons';
 import {useApp} from '../context/AppContext';
 import {
   detectDefaultLanguage,
@@ -170,7 +170,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({onSuccess}) => {
     <View style={styles.root}>
       <View style={styles.header}>
         <View style={styles.brandRow}>
-          <StremioLogoMark size={s(58)} />
+          <StickmioLogoMark size={s(58)} />
           <View>
             <Text style={styles.title}>{t('login.title')}</Text>
             <Text style={styles.subtitle}>{t('login.subtitle')}</Text>

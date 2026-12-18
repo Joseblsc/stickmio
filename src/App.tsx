@@ -11,7 +11,7 @@ import {
   useTVEventHandler,
 } from '@amazon-devices/react-native-kepler';
 import {Sidebar} from './components/Sidebar';
-import {StremioLogoMark} from './components/StremioIcons';
+import {StickmioLogoMark} from './components/StickmioIcons';
 import {AppProvider, useApp} from './context/AppContext';
 import {useI18n} from './i18n/useI18n';
 import {AccountScreen} from './screens/AccountScreen';
@@ -75,7 +75,7 @@ const AppShell: React.FC = () => {
   if (!ready) {
     return (
       <View style={styles.splash}>
-        <StremioLogoMark size={s(72)} />
+        <StickmioLogoMark size={s(72)} />
         <ActivityIndicator
           size="large"
           color={COLORS.accent}

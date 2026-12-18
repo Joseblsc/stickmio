@@ -8,11 +8,11 @@ import {
 } from '../types/stremio';
 
 const KEYS = {
-  SESSION: '@vegastremio:session',
-  ADDONS: '@vegastremio:addons',
-  DISABLED_ADDONS: '@vegastremio:disabled_addons',
-  LIBRARY: '@vegastremio:library',
-  SETTINGS: '@vegastremio:settings',
+  SESSION: '@stickmio:session',
+  ADDONS: '@stickmio:addons',
+  DISABLED_ADDONS: '@stickmio:disabled_addons',
+  LIBRARY: '@stickmio:library',
+  SETTINGS: '@stickmio:settings',
 } as const;
 
 const defaultLang = detectDefaultLanguage();

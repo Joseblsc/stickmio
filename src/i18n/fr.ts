@@ -1,7 +1,7 @@
 import type {TranslationKey} from './en';
 
 export const fr: Record<TranslationKey, string> = {
-  'app.loading': 'Démarrage de Stremio Vega...',
+  'app.loading': 'Démarrage de Stickmio...',
 
   'nav.home': 'Accueil',
   'nav.search': 'Découvrir',
@@ -19,7 +19,7 @@ export const fr: Record<TranslationKey, string> = {
   'cw.nextShort': 'Suiv.',
   'cw.resume': 'Reprendre',
 
-  'login.title': 'Stremio pour Vega OS',
+  'login.title': 'Stickmio pour Vega OS',
   'login.subtitle':
     'La liberté de regarder vos catalogues et addons sur Fire TV',
   'login.modeQr': 'Code QR (Recommandé)',
@@ -55,12 +55,12 @@ export const fr: Record<TranslationKey, string> = {
 
   'home.backdropLabel': 'Arrière-plan en vedette',
   'home.syncingAccount': 'SYNCHRONISATION DU COMPTE',
-  'home.boardTitle': 'STREMIO BOARD',
-  'home.welcomeTitle': 'Bienvenue sur Stremio',
+  'home.boardTitle': 'STICKMIO BOARD',
+  'home.welcomeTitle': 'Bienvenue sur Stickmio',
   'home.typeMovie': 'FILM',
   'home.typeSeries': 'SÉRIE',
   'home.defaultDesc':
-    'Explorez vos catalogues Stremio et lisez vos flux HTTP ou Debrid instantanément sur Vega OS.',
+    'Explorez les catalogues de vos addons et lisez vos flux HTTP ou Debrid instantanément sur Vega OS.',
   'home.continueWatching': 'Continuer à regarder',
   'home.emptyTitle': 'Impossible de charger les catalogues',
   'home.emptySub':

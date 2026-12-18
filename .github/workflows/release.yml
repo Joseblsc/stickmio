@@ -1,4 +1,4 @@
-name: Release VegaStremio
+name: Release Stickmio
 
 on:
   push:
@@ -85,7 +85,7 @@ jobs:
             echo "Error: No .vpkg artifact found under build/"
             exit 1
           fi
-          ASSET_NAME="vegastremio-${TAG}-armv7.vpkg"
+          ASSET_NAME="stickmio-${TAG}-armv7.vpkg"
           cp "$VPKG_PATH" "$ASSET_NAME"
           echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
         id: package
@@ -103,5 +103,5 @@ jobs:
           git tag -a "$TAG" -m "Release $TAG ($BUMP)"
           git push origin "$TAG"
           gh release create "$TAG" "$ASSET_NAME" \
-            --title "VegaStremio $TAG" \
+            --title "Stickmio $TAG" \
             --generate-notes

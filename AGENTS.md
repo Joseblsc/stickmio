@@ -1,6 +1,6 @@
 # AGENTS.md — Working Guide for AI Agents
 
-This file documents the architecture, platform constraints, known tooling pitfalls, and conventions for working on **VegaStremio** (`vega-os-stremio`).
+This file documents the architecture, platform constraints, known tooling pitfalls, and conventions for working on **Stickmio** (`stickmio`).
 
 ---
 
@@ -9,7 +9,7 @@ This file documents the architecture, platform constraints, known tooling pitfal
 - **OS & Toolchain**: The workspace may be opened on Windows while `node`, `npm`, `npx`, `eslint`, `jest`, and `react-native build-vega` are installed inside **WSL**.
   - If `npm` is not found in PowerShell, run commands via WSL:
     ```powershell
-    wsl bash -lc "cd /mnt/c/path/to/vega-os-stremio && <command>"
+    wsl bash -lc "cd /mnt/c/path/to/stickmio && <command>"
     ```
 - **Required Checks After Any Code Change**:
   1. TypeScript: `npx tsc --noEmit` (must exit `0`)
@@ -20,13 +20,13 @@ This file documents the architecture, platform constraints, known tooling pitfal
 
 ## 2. Platform & Dependency Constraints
 
-- **Target Runtime**: Amazon **Vega OS 2.0** TV (`manifest.toml`, `app.json` → `com.vegastremio.app.main`).
+- **Target Runtime**: Amazon **Vega OS 2.0** TV (`manifest.toml`, `app.json` → `com.stickmio.app.main`).
 - **Core Packages**:
   - `@amazon-devices/react-native-kepler ~4.0.0` (`TVFocusGuideView`, `useTVEventHandler`, `useKeplerAppStateManager`)
   - `@amazon-devices/react-native-w3cmedia ~2.3.0` (`VideoPlayer`, `KeplerVideoSurfaceView`, `AudioTrack`)
   - `@amazon-devices/react-native-async-storage__async-storage ~2.1.0`
   - `react 19.2.0`, `react-native 0.83.0`
-- **No Unlinked Native UI Libraries**: Do **not** install or import `react-native-linear-gradient`, `react-native-svg`, vector icon packs, or third-party native modules unless explicitly asked and supported by the Vega build. Build gradients and icons with pure React Native `<View>` primitives (see `src/components/GradientScrim.tsx` and `src/components/StremioIcons.tsx`).
+- **No Unlinked Native UI Libraries**: Do **not** install or import `react-native-linear-gradient`, `react-native-svg`, vector icon packs, or third-party native modules unless explicitly asked and supported by the Vega build. Build gradients and icons with pure React Native `<View>` primitives (see `src/components/GradientScrim.tsx` and `src/components/StickmioIcons.tsx`).
 
 ---
 
@@ -108,5 +108,5 @@ This file documents the architecture, platform constraints, known tooling pitfal
     - `feat` → `+0.1.0` (Minor)
     - Anything else (`fix`, `docs`, `chore`, `refactor`, etc.) → `+0.0.1` (Patch)
   - `scripts/compute-next-version.js --apply` updates `manifest.toml` (`version` + `build-number`) and `package.json` (`version`) inside the CI workspace before running `npm run build:release` with Vega SDK `2.0.15159`.
-  - The workflow pushes an annotated `vX.Y.Z` tag and creates a GitHub Release with `vegastremio-vX.Y.Z-armv7.vpkg` attached — it intentionally does **not** push bump commits back to `main`, avoiding conflicts with `main` branch protection.
+  - The workflow pushes an annotated `vX.Y.Z` tag and creates a GitHub Release with `stickmio-vX.Y.Z-armv7.vpkg` attached — it intentionally does **not** push bump commits back to `main`, avoiding conflicts with `main` branch protection.
 - **Branch Protection**: `main` on GitHub requires Pull Requests with 1 approval for non-admins (`enforce_admins: false`), and disables force-pushes and branch deletion. Never force-push `main`.

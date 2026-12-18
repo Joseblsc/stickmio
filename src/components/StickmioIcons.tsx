@@ -7,38 +7,78 @@ interface LogoProps {
   size?: number;
 }
 
-export const StremioLogoMark: React.FC<LogoProps> = ({size = s(44)}) => {
-  const radius = Math.round(size * 0.28);
-  const triW = Math.round(size * 0.34);
-  const triH = Math.round(size * 0.22);
+const WOOD = '#A8693A';
+const WOOD_DARK = '#6B3F1E';
+const TWINE = '#E8D3A0';
+
+type Pt = [number, number];
+
+/** Rotated bar (a "stick") between two points, in a box of `size` px. */
+const stickStyle = (a: Pt, b: Pt, size: number, thick: number) => {
+  const ax = a[0] * size;
+  const ay = a[1] * size;
+  const bx = b[0] * size;
+  const by = b[1] * size;
+  const len = Math.hypot(bx - ax, by - ay);
+  const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+  return {
+    position: 'absolute' as const,
+    width: len,
+    height: thick,
+    left: (ax + bx) / 2 - len / 2,
+    top: (ay + by) / 2 - thick / 2,
+    borderRadius: thick / 2,
+    transform: [{rotate: `${angle}deg`}],
+  };
+};
+
+/** Stickmio logo: a play triangle built from three lashed wooden sticks. */
+export const StickmioLogoMark: React.FC<LogoProps> = ({size = s(44)}) => {
+  const thick = Math.max(3, Math.round(size * 0.13));
+  const knot = Math.max(3, Math.round(size * 0.12));
+  const A: Pt = [0.26, 0.17];
+  const B: Pt = [0.26, 0.83];
+  const C: Pt = [0.82, 0.5];
+  const sticks: Array<[Pt, Pt]> = [
+    [A, B],
+    [A, C],
+    [B, C],
+  ];
 
   return (
     <View
       style={[
         styles.logoOuter,
-        {width: size, height: size, borderRadius: radius},
+        {width: size, height: size, borderRadius: Math.round(size * 0.22)},
       ]}>
-      <View
-        style={[
-          styles.logoInner,
-          {borderRadius: Math.round(radius * 0.8)},
-        ]}>
+      {sticks.map(([from, to], i) => (
         <View
+          key={i}
           style={[
-            styles.playTri,
+            stickStyle(from, to, size, thick),
+            styles.stick,
+            {borderWidth: Math.max(1, Math.round(size * 0.02))},
+          ]}
+        />
+      ))}
+      {[A, B, C].map((pt, i) => (
+        <View
+          key={`k${i}`}
+          style={[
+            styles.knot,
             {
-              borderLeftWidth: triW,
-              borderTopWidth: triH,
-              borderBottomWidth: triH,
-              marginLeft: Math.round(size * 0.08),
+              width: knot,
+              height: knot,
+              borderRadius: knot / 2,
+              left: pt[0] * size - knot / 2,
+              top: pt[1] * size - knot / 2,
             },
           ]}
         />
-      </View>
+      ))}
     </View>
   );
 };
-
 export const PlayTriangleIcon: React.FC<{
   size?: number;
   color?: string;
@@ -186,17 +226,16 @@ export const NavIcon: React.FC<NavIconProps> = ({
 
 const styles = StyleSheet.create({
   logoOuter: {
-    backgroundColor: COLORS.accent,
-    padding: s(3),
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: COLORS.bg,
+    overflow: 'hidden',
   },
-  logoInner: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#5B3CD6',
-    alignItems: 'center',
-    justifyContent: 'center',
+  stick: {
+    backgroundColor: WOOD,
+    borderColor: WOOD_DARK,
+  },
+  knot: {
+    position: 'absolute',
+    backgroundColor: TWINE,
   },
   playTri: {
     width: 0,

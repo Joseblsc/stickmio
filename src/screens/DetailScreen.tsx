@@ -18,7 +18,7 @@ import {
 } from '../api/addonClient';
 import {FocusableButton} from '../components/FocusableButton';
 import {GradientScrim} from '../components/GradientScrim';
-import {PlayTriangleIcon} from '../components/StremioIcons';
+import {PlayTriangleIcon} from '../components/StickmioIcons';
 import {useApp} from '../context/AppContext';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';

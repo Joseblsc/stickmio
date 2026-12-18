@@ -80,7 +80,7 @@ describe('Conventional Commits & SemVer release utilities', () => {
 
   it('reads and updates version and build-number in manifest.toml', () => {
     const sample =
-      'schema-version = 1\n\n[package]\ntitle = "VegaStremio"\nversion = "1.0.2"\nbuild-number = 3\n';
+      'schema-version = 1\n\n[package]\ntitle = "Stickmio"\nversion = "1.0.2"\nbuild-number = 3\n';
     expect(readManifestVersion(sample)).toEqual({
       version: '1.0.2',
       buildNumber: 3,

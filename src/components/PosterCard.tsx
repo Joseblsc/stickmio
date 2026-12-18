@@ -3,7 +3,7 @@ import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MetaPreview} from '../types/stremio';
-import {PlayTriangleIcon} from './StremioIcons';
+import {PlayTriangleIcon} from './StickmioIcons';
 
 export const POSTER_CARD_WIDTH = s(180);
 export const POSTER_CARD_HEIGHT = s(266);

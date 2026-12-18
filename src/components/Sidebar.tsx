@@ -6,7 +6,7 @@ import {TranslationKey} from '../i18n';
 import {useI18n} from '../i18n/useI18n';
 import {COLORS, fs, s} from '../theme/theme';
 import {MainTab} from '../types/stremio';
-import {NavIcon, StremioLogoMark} from './StremioIcons';
+import {NavIcon, StickmioLogoMark} from './StickmioIcons';
 
 interface SidebarProps {
   activeTab: MainTab;
@@ -40,10 +40,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       trapFocusLeft
       style={[styles.container, expanded && styles.containerExpanded]}>
       <View style={[styles.brand, !expanded && styles.brandCollapsed]}>
-        <StremioLogoMark size={s(42)} />
+        <StickmioLogoMark size={s(42)} />
         {expanded ? (
           <View style={styles.brandTextWrap}>
-            <Text style={styles.brandTitle}>Stremio</Text>
+            <Text style={styles.brandTitle}>Stickmio</Text>
             <Text style={styles.brandSub}>Vega TV</Text>
           </View>
         ) : null}

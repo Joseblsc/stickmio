@@ -35,7 +35,7 @@ const makeLibItem = (overrides: Partial<LibraryItem>): LibraryItem => ({
   ...overrides,
 });
 
-describe('VegaStremio core utilities', () => {
+describe('Stickmio core utilities', () => {
   it('filters only direct HTTP/HTTPS streams and rejects P2P', () => {
     expect(
       isDirectHttpStream({url: 'https://cdn.real-debrid.com/d/abc/movie.mkv'}),

@@ -1,11 +1,11 @@
 schema-version = 1
 
 [package]
-title = "VegaStremio"
+title = "Stickmio"
 version = "1.0.2"
 # Floor so local builds pass vpt validate; pass an increasing --build-number for every Appstore upload.
 build-number = 3
-id = "com.vegastremio.app"
+id = "com.stickmio.app"
 icon = "@image/app_icon.png"
 
 [os.version]
@@ -58,7 +58,7 @@ id = "com.amazon.network.service"
 
 [components]
 [[components.interactive]]
-id = "com.vegastremio.app.main"
+id = "com.stickmio.app.main"
 runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
 launch-type = "singleton"
 categories = ["com.amazon.category.main"]

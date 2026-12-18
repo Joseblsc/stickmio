@@ -1,5 +1,5 @@
 export const en = {
-  'app.loading': 'Starting Stremio Vega...',
+  'app.loading': 'Starting Stickmio...',
 
   'nav.home': 'Home',
   'nav.search': 'Discover',
@@ -17,7 +17,7 @@ export const en = {
   'cw.nextShort': 'Next',
   'cw.resume': 'Resume',
 
-  'login.title': 'Stremio for Vega OS',
+  'login.title': 'Stickmio for Vega OS',
   'login.subtitle': 'Freedom to watch your catalogs and addons on Fire TV',
   'login.modeQr': 'QR Code (Recommended)',
   'login.modeEmail': 'Email & password',
@@ -49,12 +49,12 @@ export const en = {
 
   'home.backdropLabel': 'Featured backdrop',
   'home.syncingAccount': 'SYNCING ACCOUNT',
-  'home.boardTitle': 'STREMIO BOARD',
-  'home.welcomeTitle': 'Welcome to Stremio',
+  'home.boardTitle': 'STICKMIO BOARD',
+  'home.welcomeTitle': 'Welcome to Stickmio',
   'home.typeMovie': 'MOVIE',
   'home.typeSeries': 'SERIES',
   'home.defaultDesc':
-    'Explore your Stremio catalogs and play HTTP or Debrid streams instantly on Vega OS.',
+    'Explore your addon catalogs and play HTTP or Debrid streams instantly on Vega OS.',
   'home.continueWatching': 'Continue Watching',
   'home.emptyTitle': 'Unable to load catalogs',
   'home.emptySub':
