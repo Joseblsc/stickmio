@@ -43,6 +43,9 @@ const AppShell: React.FC = () => {
   }, [ready, session, route.name]);
 
   const handleBackNavigation = useCallback((): boolean => {
+    if (route.name === 'player') {
+      return true;
+    }
     if (route.name === 'detail') {
       setRoute({name: 'main', tab: lastTab});
       return true;

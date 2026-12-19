@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Pressable,
   StyleSheet,
@@ -69,8 +70,20 @@ interface HeadProbeResult {
   isHtmlOrJson: boolean;
 }
 
+interface DirectRetryConfig {
+  url: string;
+  headers?: Record<string, string>;
+  probe: HeadProbeResult | null;
+  stage0Error?: string;
+}
+
 const BROWSER_UA =
   'Mozilla/5.0 (Linux; Android 12; AFTKRT) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const DIRECT_INITIAL_WATCHDOG_MS = 35000;
+const DIRECT_RETRY_WATCHDOG_MS = 40000;
+const MSE_INITIAL_WATCHDOG_MS = 35000;
+const PROGRESS_WATCHDOG_EXTEND_MS = 20000;
+const MAX_STARTUP_WAIT_MS = 90000;
 
 async function probeStreamWithHead(
   url: string,
@@ -142,6 +155,7 @@ async function warmTorrentServerStream(stream: ParsedStream): Promise<void> {
 function buildDiagnosticsLine(
   url: string,
   probe: HeadProbeResult | null,
+  extraParts: string[] = [],
 ): string {
   const cleanPath = (probe?.finalUrl || url).split('?')[0];
   const hostMatch = cleanPath.match(/^https?:\/\/([^/]+)/i);
@@ -151,6 +165,7 @@ function buildDiagnosticsLine(
     extMatch ? extMatch[1].toUpperCase() : '',
     probe?.status ? `HTTP ${probe.status}` : '',
     probe?.contentType || '',
+    ...extraParts,
   ].filter(Boolean);
   return parts.length > 0 ? `\n[${parts.join(' · ')}]` : '';
 }
@@ -173,6 +188,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
   const [playbackMode, setPlaybackMode] = useState<'direct' | 'mse-mkv'>(
     'direct',
   );
+  const [retryConfig, setRetryConfig] = useState<DirectRetryConfig | null>(
+    null,
+  );
 
   const playerRef = useRef<VideoPlayer | null>(null);
   const surfaceHandleRef = useRef<string | null>(null);
@@ -184,6 +202,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     matroskaBlockSizeRef.current = undefined;
     mseTargetUrlRef.current = stream.url;
     setPlaybackMode('direct');
+    setRetryConfig(null);
     setActiveStream(stream);
   }, [stream]);
   const initializedRef = useRef(false);
@@ -201,6 +220,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
   const lastUiDurRef = useRef(0);
   const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevDeinitPromiseRef = useRef<Promise<unknown>>(Promise.resolve());
+  const exitingRef = useRef(false);
+  const lastBackHandledAtRef = useRef(0);
 
   const [buffering, setBuffering] = useState(true);
   const [loadingStatus, setLoadingStatus] = useState<string>(() =>
@@ -285,6 +307,10 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
   }, [language]);
 
   const handleExit = useCallback(() => {
+    if (exitingRef.current) {
+      return;
+    }
+    exitingRef.current = true;
     persistProgress();
     try {
       playerRef.current?.pause();
@@ -393,9 +419,14 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         });
       return;
     }
+    if (retryConfig) {
+      loadUrlIntoPlayer(retryConfig.url, retryConfig.headers);
+      return;
+    }
     loadUrlIntoPlayer(activeStream.url, activeStream.headers);
   }, [
     playbackMode,
+    retryConfig,
     activeStream.url,
     activeStream.headers,
     startOffsetSec,
@@ -413,11 +444,12 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     initialSeekDoneRef.current = false;
     userPausedRef.current = false;
     hadProgressRef.current = false;
-    attemptStageRef.current = 0;
+    attemptStageRef.current = retryConfig ? 1 : 0;
     recoveringRef.current = false;
-    lastLoadedUrlRef.current = activeStream.url;
+    lastLoadedUrlRef.current = retryConfig ? retryConfig.url : activeStream.url;
     lastUiTimeRef.current = -1;
     lastUiDurRef.current = 0;
+    const attemptStartMs = Date.now();
 
     setErrorMsg(null);
     setBuffering(true);
@@ -425,6 +457,8 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     setLoadingStatus(
       playbackMode === 'mse-mkv'
         ? t('player.repairingMkv')
+        : retryConfig
+        ? t('player.connecting')
         : activeStream.isTorrentServer
         ? t('player.connectingTorrent')
         : t('player.connecting'),
@@ -434,6 +468,87 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       if (watchdogTimerRef.current) {
         clearTimeout(watchdogTimerRef.current);
         watchdogTimerRef.current = null;
+      }
+    };
+
+    const getReadyStateDiag = (): string => {
+      try {
+        return `RS:${player.readyState}`;
+      } catch {
+        return '';
+      }
+    };
+
+    const scheduleWatchdog = (delayMs: number) => {
+      clearWatchdog();
+      const remainingCeiling =
+        MAX_STARTUP_WAIT_MS - (Date.now() - attemptStartMs);
+      const effectiveDelay = Math.max(
+        1000,
+        Math.min(delayMs, remainingCeiling),
+      );
+      watchdogTimerRef.current = setTimeout(() => {
+        if (disposedRef.current || hadProgressRef.current) {
+          return;
+        }
+        if (playbackMode === 'mse-mkv') {
+          mseControllerRef.current?.dispose();
+          mseControllerRef.current = null;
+          setBuffering(false);
+          setErrorMsg(
+            formatMatroskaLargeBlockError(
+              matroskaBlockSizeRef.current,
+              t('player.mseTimeout'),
+              language,
+            ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
+          );
+          return;
+        }
+        if (!retryConfig && attemptStageRef.current === 0) {
+          handleFailureOrTimeout(t('player.openTimeout'));
+          return;
+        }
+        if (retryConfig && attemptStageRef.current === 1) {
+          attemptStageRef.current = 2;
+          setBuffering(false);
+          const extraParts = [getReadyStateDiag()];
+          if (
+            retryConfig.stage0Error &&
+            retryConfig.stage0Error !== t('player.openTimeout')
+          ) {
+            extraParts.push(retryConfig.stage0Error.slice(0, 80));
+          }
+          setErrorMsg(
+            t('player.streamTimeout') +
+              buildDiagnosticsLine(
+                retryConfig.url,
+                retryConfig.probe,
+                extraParts,
+              ),
+          );
+        }
+      }, effectiveDelay);
+    };
+
+    let lastExtendedAtMs = attemptStartMs;
+    const extendStartupWatchdog = (statusText?: string) => {
+      if (
+        disposedRef.current ||
+        hadProgressRef.current ||
+        recoveringRef.current
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (now - attemptStartMs >= MAX_STARTUP_WAIT_MS - 1000) {
+        return;
+      }
+      if (statusText) {
+        setLoadingStatus(statusText);
+      }
+      if (now - lastExtendedAtMs >= 1500) {
+        lastExtendedAtMs = now;
+        scheduleWatchdog(PROGRESS_WATCHDOG_EXTEND_MS);
       }
     };
 
@@ -461,6 +576,17 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         if (Math.abs(dur - lastUiDurRef.current) > 0.5) {
           lastUiDurRef.current = dur;
           setDuration(dur);
+        }
+      }
+      if (!hadProgressRef.current && !recoveringRef.current) {
+        try {
+          const rs = playerRef.current.readyState;
+          const bufferedLen = playerRef.current.buffered?.length ?? 0;
+          if (rs >= 1 || bufferedLen > 0) {
+            extendStartupWatchdog(t('player.buffering'));
+          }
+        } catch {
+          // Ignore readyState/buffered inspection errors during startup.
         }
       }
     };
@@ -555,26 +681,20 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         };
 
         recoveringRef.current = false;
-        loadUrlIntoPlayer(nextUrl, retryHeaders);
-
-        watchdogTimerRef.current = setTimeout(() => {
-          if (!disposedRef.current && !hadProgressRef.current) {
-            attemptStageRef.current = 2;
-            setBuffering(false);
-            setErrorMsg(
-              t('player.streamTimeout') + buildDiagnosticsLine(nextUrl, probe),
-            );
-          }
-        }, 10000);
+        setRetryConfig({
+          url: nextUrl,
+          headers: retryHeaders,
+          probe,
+          stage0Error: nativeErrMessage,
+        });
         return;
       }
 
       if (attemptStageRef.current === 1) {
         attemptStageRef.current = 2;
-        const probe = await probeStreamWithHead(
-          activeStream.url,
-          activeStream.headers,
-        );
+        const probe =
+          retryConfig?.probe ??
+          (await probeStreamWithHead(activeStream.url, activeStream.headers));
         if (disposedRef.current) {
           return;
         }
@@ -586,7 +706,9 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         setErrorMsg(
           detailPrefix +
             (nativeErrMessage || t('player.playbackFailed')) +
-            buildDiagnosticsLine(lastLoadedUrlRef.current, probe),
+            buildDiagnosticsLine(lastLoadedUrlRef.current, probe, [
+              getReadyStateDiag(),
+            ]),
         );
       }
     };
@@ -612,6 +734,32 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
           // Ignore if seek not yet ready.
         }
       }
+      if (player.paused && !userPausedRef.current) {
+        player.play().catch(() => {});
+      }
+    };
+
+    const onLoadStart = () => {
+      extendStartupWatchdog(t('player.connecting'));
+    };
+
+    const onDurationChange = () => {
+      syncClock();
+      extendStartupWatchdog(t('player.buffering'));
+    };
+
+    const onProgress = () => {
+      extendStartupWatchdog(t('player.buffering'));
+    };
+
+    const onLoadedData = () => {
+      if (disposedRef.current) {
+        return;
+      }
+      hadProgressRef.current = true;
+      clearWatchdog();
+      syncClock();
+      refreshAudioTracks();
       if (player.paused && !userPausedRef.current) {
         player.play().catch(() => {});
       }
@@ -674,7 +822,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       handleFailureOrTimeout(err?.message);
     };
 
+    player.addEventListener('loadstart', onLoadStart);
+    player.addEventListener('durationchange', onDurationChange);
+    player.addEventListener('progress', onProgress);
     player.addEventListener('loadedmetadata', onLoadedMetadata);
+    player.addEventListener('loadeddata', onLoadedData);
     player.addEventListener('canplay', onCanPlay);
     player.addEventListener('playing', onPlaying);
     player.addEventListener('playbackstarted', onPlaying);
@@ -684,9 +836,19 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     player.addEventListener('ended', onEnded);
     player.addEventListener('error', onError);
 
-    Promise.all([player.initialize(), warmTorrentServerStream(activeStream)])
+    prevDeinitPromiseRef.current
+      .catch(() => {})
       .then(() => {
         if (disposedRef.current) {
+          return null;
+        }
+        return Promise.all([
+          player.initialize(),
+          warmTorrentServerStream(activeStream),
+        ]);
+      })
+      .then((res) => {
+        if (disposedRef.current || !res) {
           return;
         }
         initializedRef.current = true;
@@ -698,30 +860,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         }
         tryInitialAttach();
         if (playbackMode === 'mse-mkv') {
-          watchdogTimerRef.current = setTimeout(() => {
-            if (!disposedRef.current && !hadProgressRef.current) {
-              mseControllerRef.current?.dispose();
-              mseControllerRef.current = null;
-              setBuffering(false);
-              setErrorMsg(
-                formatMatroskaLargeBlockError(
-                  matroskaBlockSizeRef.current,
-                  t('player.mseTimeout'),
-                  language,
-                ) + buildDiagnosticsLine(lastLoadedUrlRef.current, null),
-              );
-            }
-          }, 18000);
+          scheduleWatchdog(MSE_INITIAL_WATCHDOG_MS);
+        } else if (retryConfig) {
+          scheduleWatchdog(DIRECT_RETRY_WATCHDOG_MS);
         } else {
-          watchdogTimerRef.current = setTimeout(() => {
-            if (
-              !disposedRef.current &&
-              !hadProgressRef.current &&
-              attemptStageRef.current === 0
-            ) {
-              handleFailureOrTimeout(t('player.openTimeout'));
-            }
-          }, 12000);
+          scheduleWatchdog(DIRECT_INITIAL_WATCHDOG_MS);
         }
       })
       .catch((err) => {
@@ -749,7 +892,11 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
       mseControllerRef.current?.dispose();
       mseControllerRef.current = null;
       try {
+        player.removeEventListener('loadstart', onLoadStart);
+        player.removeEventListener('durationchange', onDurationChange);
+        player.removeEventListener('progress', onProgress);
         player.removeEventListener('loadedmetadata', onLoadedMetadata);
+        player.removeEventListener('loadeddata', onLoadedData);
         player.removeEventListener('canplay', onCanPlay);
         player.removeEventListener('playing', onPlaying);
         player.removeEventListener('playbackstarted', onPlaying);
@@ -759,14 +906,17 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
         player.removeEventListener('ended', onEnded);
         player.removeEventListener('error', onError);
         player.pause();
+        if (surfaceHandleRef.current) {
+          player.clearSurfaceHandle(surfaceHandleRef.current);
+        }
       } catch {
         // Ignore cleanup errors.
       }
-      player.deinitialize().catch(() => {});
+      prevDeinitPromiseRef.current = player.deinitialize().catch(() => {});
       playerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeStream.id, activeStream.url, retryNonce, playbackMode]);
+  }, [activeStream.id, activeStream.url, retryNonce, playbackMode, retryConfig]);
 
   // Pause & save when Fire TV app goes to background
   useEffect(() => {
@@ -913,6 +1063,29 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     resetOsdTimer();
   };
 
+  const handlePlayerBack = useCallback((): boolean => {
+    const now = Date.now();
+    if (now - lastBackHandledAtRef.current < 300) {
+      return true;
+    }
+    lastBackHandledAtRef.current = now;
+    if (activeModal !== 'none') {
+      setActiveModal('none');
+      resetOsdTimer();
+      return true;
+    }
+    handleExit();
+    return true;
+  }, [activeModal, resetOsdTimer, handleExit]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener(
+      'hardwareBackPress',
+      handlePlayerBack,
+    );
+    return () => sub.remove();
+  }, [handlePlayerBack]);
+
   useTVEventHandler((evt: HWEvent) => {
     if (evt.eventKeyAction !== undefined && evt.eventKeyAction !== 0) {
       return;
@@ -920,12 +1093,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
     const key = evt.eventType;
 
     if (key === 'back') {
-      if (activeModal !== 'none') {
-        setActiveModal('none');
-        resetOsdTimer();
-        return;
-      }
-      handleExit();
+      handlePlayerBack();
       return;
     }
 
@@ -1013,6 +1181,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                   onPress={() => {
                     matroskaBlockSizeRef.current = undefined;
                     setPlaybackMode('direct');
+                    setRetryConfig(null);
                     setActiveStream(nextAlternativeStream);
                   }}
                 />
@@ -1025,6 +1194,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                 onPress={() => {
                   matroskaBlockSizeRef.current = undefined;
                   setPlaybackMode('direct');
+                  setRetryConfig(null);
                   setRetryNonce((n) => n + 1);
                 }}
               />
@@ -1388,6 +1558,7 @@ export const PlayerScreen: React.FC<PlayerScreenProps> = ({
                     onPress={() => {
                       matroskaBlockSizeRef.current = undefined;
                       setPlaybackMode('direct');
+                      setRetryConfig(null);
                       setActiveStream(item);
                       setActiveModal('none');
                       resetOsdTimer();
